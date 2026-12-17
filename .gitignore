@@ -1,0 +1,33 @@
+# Dependencias
+node_modules/
+
+# Compilacion
+dist/
+build/
+coverage/
+
+# Variables de entorno y credenciales
+.env
+.env.*
+!.env.example
+
+# Prisma Client generado
+/src/generated/prisma/
+
+# Logs
+logs/
+*.log
+
+# Editores
+.vscode/
+.idea/
+.qodo/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+
+# Respaldos de base de datos
+backups/
+*.dump
+*.backup
