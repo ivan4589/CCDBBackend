@@ -1,33 +1,32 @@
 # Dependencias
 node_modules/
-
 # Compilacion
 dist/
 build/
 coverage/
-
 # Variables de entorno y credenciales
 .env
 .env.*
 !.env.example
-
 # Prisma Client generado
 /src/generated/prisma/
-
+# Supabase CLI: estado local y secretos
+supabase/.temp/
+supabase/.branches/
+supabase/.env*
+supabase/config.toml.bak
+supabase/config.jsonc.bak
 # Logs
 logs/
 *.log
-
 # Editores
 .vscode/
 .idea/
 .qodo/
-
 # Sistema operativo
 .DS_Store
 Thumbs.db
-
-# Respaldos de base de datos
+# Respaldos y datos locales
 backups/
 *.dump
 *.backup
