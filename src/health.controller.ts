@@ -13,7 +13,7 @@ export class HealthController {
   async ready() {
     const config = validateLocalEnvironment(process.env);
     const client = new Client({
-      connectionString: config.databaseUrl,
+      connectionString: config.postgresConnectionString,
       connectionTimeoutMillis: 3000,
       query_timeout: 3000,
     });

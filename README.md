@@ -2,10 +2,10 @@
 
 Sistema web del Centro Cultural Don Bosco. NestJS, TypeScript, Prisma 7 y PostgreSQL.
 
-## M01 - fase 1: desarrollo local
+## M01 - fase 1: infraestructura local
 
-Consulta [la guía de infraestructura](docs/modulos/M01/FASE_01_INFRAESTRUCTURA_LOCAL.md) para instalar, arrancar, probar y detener los servicios.
+Se reutiliza PostgreSQL 17 en Docker (ccdb-postgres, puerto 5433, base ccdb_dev). Mailpit recibe correos de prueba. No se requiere Supabase CLI ni Supabase Auth.
 
-No se permite utilizar servicios productivos ni datos personales reales en esta etapa. Supabase CLI administra la base PostgreSQL, Auth, Storage, Studio y Mailpit; no se debe levantar el Compose PostgreSQL anterior.
+Consulta [la guía de infraestructura](docs/modulos/M01/FASE_01_INFRAESTRUCTURA_LOCAL.md) y [la decisión de arquitectura](docs/modulos/M01/ADR-001-AUTENTICACION-LOCAL.md).
 
-No hay endpoints de registro o inicio de sesión todavía. El modelo de datos y la autorización se implementarán en las siguientes fases.
+No utilizar datos personales reales ni conectar servicios productivos. El modelo de negocio, autenticación NestJS y acceso privado a archivos se implementarán en fases posteriores.

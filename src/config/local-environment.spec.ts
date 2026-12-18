@@ -2,28 +2,42 @@ import { validateLocalEnvironment } from './local-environment';
 
 const valid = {
   NODE_ENV: 'development',
-  DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
-  SUPABASE_URL: 'http://127.0.0.1:54321',
-  FRONTEND_URL: 'http://localhost:3000',
+  DATABASE_URL: 'postgresql://ccdb_admin:example@localhost:5433/ccdb_dev?schema=public',
+  FRONTEND_URL: 'http://localhost:5173',
 };
 
 describe('local environment guard', () => {
-  it('accepts the local stack and defaults to port 4000', () => {
-    expect(validateLocalEnvironment(valid).port).toBe(4000);
+  it('accepts original local configuration', () => {
+    const config = validateLocalEnvironment(valid);
+    expect(config.port).toBe(3000);
+    expect(config.postgresConnectionString).not.toContain('?');
+    expect(config.databaseUrl).toContain('?schema=public');
+  });
+
+  it('accepts an explicit backend port with Next.js frontend', () => {
+    expect(validateLocalEnvironment({
+      ...valid, PORT: '4000', FRONTEND_URL: 'http://localhost:3000',
+    }).port).toBe(4000);
   });
 
   it.each([
     ['NODE_ENV', 'production'],
     ['NODE_ENV', 'staging'],
-    ['DATABASE_URL', 'postgresql://postgres:secret@db.example.com:54322/postgres'],
-    ['DATABASE_URL', 'postgresql://postgres:secret@localhost:5433/postgres'],
-    ['DATABASE_URL', 'postgresql://postgres:secret@localhost:54322/postgres?host=remote.example'],
-    ['DATABASE_URL', 'postgresql://postgres:secret@localhost:54322/other'],
-    ['SUPABASE_URL', 'https://example.supabase.co'],
-    ['SUPABASE_URL', 'http://localhost:54321@remote.example:54321'],
+    ['DATABASE_URL', 'postgresql://ccdb_admin:secret@remote.example:5433/ccdb_dev'],
+    ['DATABASE_URL', 'postgresql://ccdb_admin:secret@localhost:54322/ccdb_dev'],
+    ['DATABASE_URL', 'postgresql://ccdb_admin:secret@localhost:5433/ccdb_dev?host=remote.example'],
+    ['DATABASE_URL', 'postgresql://ccdb_admin:secret@localhost:5433/other'],
+    ['DATABASE_URL', 'postgresql://ccdb_admin:secret@localhost:5433/ccdb_dev?schema=other'],
     ['FRONTEND_URL', 'https://example.com'],
     ['PORT', 'invalid'],
     ['PORT', '0'],
+    ['PORT', '5173'],
+    ['PORT', '5433'],
+    ['SMTP_HOST', 'smtp.example.com'],
+    ['SMTP_PORT', '587'],
+    ['SMTP_SECURE', 'true'],
+    ['STORAGE_DRIVER', 'supabase'],
+    ['STORAGE_PATH', '../public'],
   ])('rejects invalid %s', (key, value) => {
     expect(() => validateLocalEnvironment({ ...valid, [key]: value })).toThrow();
   });
