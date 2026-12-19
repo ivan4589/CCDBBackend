@@ -199,7 +199,7 @@ CREATE TABLE "documento" (
   CONSTRAINT "documento_ck_1" CHECK (tamano_bytes > 0 AND tamano_bytes <= 10485760),
   CONSTRAINT "documento_ck_2" CHECK (sha256 ~ '^[0-9a-f]{64}$'),
   CONSTRAINT "documento_ck_3" CHECK (mime IN ('application/pdf','image/jpeg','image/png','image/webp')),
-  CONSTRAINT "documento_ck_4" CHECK (clave_privada !~ '(^/|[.]\.|[\\])')
+  CONSTRAINT "documento_ck_4" CHECK (length(clave_privada) > 0 AND left(clave_privada,1) <> '/' AND position('..' in clave_privada)=0 AND position(chr(92) in clave_privada)=0 AND position(':' in clave_privada)=0)
 );
 CREATE TABLE "relacion_tutor" (
   "id" UUID NOT NULL PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -623,4 +623,30 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER ccdb_accreditation BEFORE INSERT OR UPDATE ON acreditacion_profesional FOR EACH ROW EXECUTE FUNCTION ccdb_guard_accreditation();
+-- A public registration may never introduce an internal role.
+CREATE FUNCTION ccdb_guard_role_grant() RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE role_code TEXT;
+BEGIN
+  SELECT codigo INTO role_code FROM rol WHERE id=NEW.rol_id;
+  IF NEW.origen='REGISTRO_PUBLICO' AND
+     (role_code IS DISTINCT FROM 'EXTERNAL_USER' OR NEW.alcance <> 'PROPIO' OR NEW.asignado_por_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'Concesion publica no autorizada' USING ERRCODE='23514';
+  END IF;
+  IF role_code='INSTITUTION_REP' AND NEW.alcance <> 'INSTITUCION' THEN
+    RAISE EXCEPTION 'Representante requiere institucion' USING ERRCODE='23514';
+  END IF;
+  IF role_code='AREA_MANAGER' AND NEW.alcance <> 'AREA' THEN
+    RAISE EXCEPTION 'Encargado requiere area' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END $;
+CREATE TRIGGER ccdb_role_grant BEFORE INSERT OR UPDATE ON usuario_rol FOR EACH ROW EXECUTE FUNCTION ccdb_guard_role_grant();
+CREATE FUNCTION ccdb_guard_individual_permission() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM permiso p WHERE p.id=NEW.permiso_id AND p.alcance=NEW.alcance) THEN
+    RAISE EXCEPTION 'Alcance de permiso incompatible' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END $;
+CREATE TRIGGER ccdb_individual_permission BEFORE INSERT OR UPDATE ON usuario_permiso FOR EACH ROW EXECUTE FUNCTION ccdb_guard_individual_permission();
 COMMIT;

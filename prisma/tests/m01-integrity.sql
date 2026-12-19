@@ -1,7 +1,7 @@
 -- Transaction rolls back all synthetic test records.
 BEGIN;
 DO $$
-DECLARE p UUID; u UUID; child UUID; r UUID; area UUID; dir UUID; sec UUID;
+DECLARE p UUID; u UUID; child UUID; r UUID; privileged UUID; dir UUID; sec UUID; p2 UUID; u2 UUID; doc UUID; formation UUID; career UUID;
 BEGIN
   IF (SELECT count(*) FROM rol WHERE codigo IN ('SUPER_ADMIN','ADMIN','AREA_MANAGER','VOLUNTEER','EXTERNAL_USER','INSTITUTION_REP') AND protegido) <> 6 THEN RAISE EXCEPTION 'Missing roles'; END IF;
   IF (SELECT count(*) FROM unidad_organizacional WHERE codigo IN ('DIR','SEC','COM','RH','CON','FOR','PRO')) <> 7 THEN RAISE EXCEPTION 'Missing organization'; END IF;
@@ -32,6 +32,33 @@ BEGIN
     INSERT INTO usuario_rol(usuario_id,rol_id,alcance,origen) VALUES (u,r,'AREA','REGISTRO_PUBLICO');
     RAISE EXCEPTION 'Invalid scope accepted';
   EXCEPTION WHEN check_violation THEN NULL; END;
+  SELECT id INTO privileged FROM rol WHERE codigo='SUPER_ADMIN';
+  BEGIN
+    INSERT INTO usuario_rol(usuario_id,rol_id,alcance,origen) VALUES (u,privileged,'PROPIO','REGISTRO_PUBLICO');
+    RAISE EXCEPTION 'Public escalation accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  INSERT INTO persona(nombres,apellidos,fecha_nacimiento) VALUES ('Test','Verifier',CURRENT_DATE-interval '30 years') RETURNING id INTO p2;
+  BEGIN
+    INSERT INTO usuario(persona_id,correo) SELECT p2,correo FROM usuario WHERE id=u;
+    RAISE EXCEPTION 'Duplicate email accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  INSERT INTO usuario(persona_id,correo) VALUES(p2,'verifier-'||p2||'@example.invalid') RETURNING id INTO u2;
+  BEGIN
+    UPDATE usuario SET contrasena_hash='plaintext' WHERE id=u;
+    RAISE EXCEPTION 'Plain password accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  SELECT id INTO career FROM carrera WHERE codigo='PSICOLOGIA';
+  INSERT INTO formacion_academica(persona_id,carrera_id,institucion_formadora,condicion)
+    VALUES(p,career,'Test University','TITULADO') RETURNING id INTO formation;
+  INSERT INTO documento(propietario_id,clave_privada,nombre_original,mime,tamano_bytes,sha256,estado_seguridad,contexto)
+    VALUES(p,'test/'||p||'.pdf','test.pdf','application/pdf',100,repeat('a',64),'SEGURO','ACREDITACION') RETURNING id INTO doc;
+  BEGIN
+    INSERT INTO acreditacion_profesional(formacion_id,documento_id,titulo,estado,verificado_por_id,verificado_en)
+      VALUES(formation,doc,'Test title','VERIFICADO',u,now());
+    RAISE EXCEPTION 'Self verification accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  INSERT INTO acreditacion_profesional(formacion_id,documento_id,titulo,estado,verificado_por_id,verificado_en)
+    VALUES(formation,doc,'Test title','VERIFICADO',u2,now());
   INSERT INTO relacion_tutor(tutor_persona_id,menor_persona_id,relacion) VALUES(p,child,'Padre');
   BEGIN
     INSERT INTO relacion_tutor(tutor_persona_id,menor_persona_id,relacion) VALUES(p,p,'Self');
