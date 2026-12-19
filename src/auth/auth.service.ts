@@ -8,7 +8,7 @@ import type { RegisterDto, LoginDto } from './dto';
 
 type Tx=Prisma.TransactionClient;
 type Purpose='VERIFICAR_CORREO'|'RECUPERAR_CONTRASENA';
-type Principal={user:Usuario;sessionId:string;familyId:string;roles:string[];limited:boolean};
+export type Principal={user:Usuario;sessionId:string;familyId:string;roles:string[];limited:boolean};
 const denied=()=>new UnauthorizedException('Credenciales o sesión no válidas');
 const now=()=>new Date();
 const later=(ms:number)=>new Date(Date.now()+ms);
@@ -114,21 +114,17 @@ export class AuthService {
     if(!ok)throw denied();return {ok:true};
   }
   private async access(user:string,session:string){
-    // JWT HS256, fixed issuer/audience and strict claims.
-    const {createHmac}=await import('node:crypto');
-    const enc=(o:object)=>Buffer.from(JSON.stringify(o)).toString('base64url');
-    const head=enc({alg:'HS256',typ:'JWT'}), body=enc({sub:user,sid:session,iss:'ccdb',aud:'ccdb-api',iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+900});
-    return head+'.'+body+'.'+createHmac('sha256',key('JWT_ACCESS_SECRET')).update(head+'.'+body).digest('base64url');
+    const {JwtService}=await import('@nestjs/jwt');
+    return new JwtService().signAsync({sub:user,sid:session},{secret:key('JWT_ACCESS_SECRET'),algorithm:'HS256',issuer:'ccdb',audience:'ccdb-api',expiresIn:900});
   }
   private async claims(token:string){
     try{
-      const [h,b,s,...rest]=token.split('.');if(rest.length||!h||!b||!s||token.length>2048)throw denied();
-      const {createHmac}=await import('node:crypto');
-      if(!equal(s,createHmac('sha256',key('JWT_ACCESS_SECRET')).update(h+'.'+b).digest('base64url')))throw denied();
-      const header=JSON.parse(Buffer.from(h,'base64url').toString()),p=JSON.parse(Buffer.from(b,'base64url').toString());
+      if(token.length>2048)throw denied();
+      const {JwtService}=await import('@nestjs/jwt');
+      const p=await new JwtService().verifyAsync<{sub:string;sid:string;exp:number}>(token,{secret:key('JWT_ACCESS_SECRET'),algorithms:['HS256'],issuer:'ccdb',audience:'ccdb-api'});
       const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      if(header.alg!=='HS256'||p.iss!=='ccdb'||p.aud!=='ccdb-api'||!Number.isInteger(p.exp)||p.exp<=Date.now()/1000||typeof p.sub!=='string'||typeof p.sid!=='string'||!uuid.test(p.sub)||!uuid.test(p.sid))throw denied();
-      return {sub:p.sub as string,sid:p.sid as string};
+      if(!Number.isInteger(p.exp)||typeof p.sub!=='string'||typeof p.sid!=='string'||!uuid.test(p.sub)||!uuid.test(p.sid))throw denied();
+      return p;
     }catch{throw denied();}
   }
   private async factor(t:Tx,id:string,code?:string){
@@ -207,6 +203,30 @@ export class AuthService {
       await this.audit(t,'auth.refresh',s.usuario_id);
       return {accessToken:await this.access(s.usuario_id,next.id),refreshToken:refresh,expiresIn:900};
     });if(!result)throw denied();return result;
+  }
+  async googleLogin(subject:string,email:string,secondFactor?:string){
+    this.checkKeys();
+    const result=await this.tx(async t=>{
+      const identity=await t.identidadOAuth.findUnique({where:{proveedor_subject:{proveedor:'google',subject}}});
+      if(!identity)return null;
+      await this.lock(t,identity.usuario_id);
+      const u=await t.usuario.findUniqueOrThrow({where:{id:identity.usuario_id}});
+      if(u.estado!=='ACTIVO'||!u.correo_verificado_en||u.correo!==normalized(email))return null;
+      const f=await this.factor(t,u.id,secondFactor);
+      if(f.exists&&!f.valid){if(secondFactor)await this.failure(t,u);return {mfaRequired:true};}
+      return this.newSession(t,u,f.valid,false);
+    });if(!result)throw denied();return result;
+  }
+  async linkGoogle(p:Principal,subject:string,email:string,password:string){
+    if(p.user.correo!==normalized(email)||!await this.verify(p.user.contrasena_hash,password))throw denied();
+    return this.tx(async t=>{
+      await this.lock(t,p.user.id);const fresh=await this.current(t,p.user.id,p.sessionId);
+      if(fresh.user.contrasena_hash!==p.user.contrasena_hash||fresh.user.correo!==normalized(email))throw denied();
+      const old=await t.identidadOAuth.findFirst({where:{usuario_id:p.user.id,proveedor:'google'}});
+      if(old){if(old.subject!==subject)throw new ConflictException('Identidad ya vinculada');return {ok:true};}
+      try{await t.identidadOAuth.create({data:{usuario_id:p.user.id,proveedor:'google',subject}});}catch(e){if((e as {code?:string}).code==='P2002')throw new ConflictException('Identidad no disponible');throw e;}
+      await this.audit(t,'auth.google.link',p.user.id);return {ok:true};
+    });
   }
   async me(p:Principal){return {id:p.user.id,correo:p.user.correo,personaId:p.user.persona_id,roles:p.roles,expedienteCompleto:p.user.expediente_completo,mfaEnrollmentRequired:p.limited};}
   async sessions(p:Principal){

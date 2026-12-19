@@ -19,3 +19,5 @@ export class RefreshDto { @Matches(/^[A-Za-z0-9_-]{43}$/) refreshToken!:string; 
 export class ChangeDto { @IsString() @Length(1,128) actual!:string; @IsString() @Length(12,128) nueva!:string; }
 export class TotpDto { @Matches(/^\d{6}$/) codigo!:string; }
 export class RevokeDto { @IsUUID() id!:string; }
+export class GoogleDto { @IsString() @Length(20,8192) idToken!:string; @Matches(/^[A-Za-z0-9_-]{43}$/) nonce!:string; @IsOptional() @IsString() @Length(6,80) segundoFactor?:string; }
+export class GoogleLinkDto extends GoogleDto { @IsString() @Length(1,128) contrasena!:string; }

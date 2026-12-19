@@ -1,12 +1,19 @@
-import { Body, Controller, Get, Headers, Post, UnauthorizedException, Header, HttpCode } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, UnauthorizedException, Header, HttpCode, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { RegisterDto,LoginDto,EmailDto,OtpDto,ResetDto,RefreshDto,ChangeDto,TotpDto,RevokeDto } from './dto';
+import { RegisterDto,LoginDto,EmailDto,OtpDto,ResetDto,RefreshDto,ChangeDto,TotpDto,RevokeDto,GoogleDto,GoogleLinkDto } from './dto';
 
+import { GoogleService } from './google.service';
+import { GoogleChallengeService } from './google-challenge.service';
+import { LocalAuthRateGuard } from './local-rate.guard';
 @Controller('auth')
+@UseGuards(LocalAuthRateGuard)
 @Header('Cache-Control','no-store')
 export class AuthController {
-  constructor(private auth:AuthService){}
+  constructor(private auth:AuthService,private google:GoogleService,private challenges:GoogleChallengeService){}
   private token(h:string|undefined){if(!h?.startsWith('Bearer '))throw new UnauthorizedException();return h.slice(7);}
+  @Post('google/challenge') @HttpCode(200) googleChallenge(){return this.challenges.issue();}
+  @Post('google/login') @HttpCode(200) async googleLogin(@Body() d:GoogleDto){this.challenges.consume(d.nonce);const g=await this.google.validate(d.idToken,d.nonce);return this.auth.googleLogin(g.subject,g.email,d.segundoFactor);}
+  @Post('google/link') @HttpCode(200) async googleLink(@Headers('authorization') h:string,@Body() d:GoogleLinkDto){const p=await this.auth.authenticate(this.token(h));this.challenges.consume(d.nonce);const g=await this.google.validate(d.idToken,d.nonce);return this.auth.linkGoogle(p,g.subject,g.email,d.contrasena);}
   @Post('register') @HttpCode(200) register(@Body() d:RegisterDto){return this.auth.register(d);}
   @Post('verify-email') @HttpCode(200) verify(@Body() d:OtpDto){return this.auth.consume(d.correo,d.codigo,'VERIFICAR_CORREO');}
   @Post('resend') @HttpCode(200) resend(@Body() d:EmailDto){return this.auth.requestCode(d.correo,'VERIFICAR_CORREO');}
