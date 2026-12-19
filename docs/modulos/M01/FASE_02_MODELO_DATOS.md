@@ -36,16 +36,15 @@ docker exec ccdb-postgres psql -U ccdb_admin -d ccdb_dev -c "\dt"
 pnpm exec prisma validate --config prisma7.config.ts
 pnpm exec prisma migrate deploy --config prisma7.config.ts
 pnpm exec prisma generate --config prisma7.config.ts
-pnpm run build
-pnpm run start:dev
 ```
 
 Migrate deploy aplica las dos migraciones revisables sin shadow database ni prompts de reset. La segunda es el seed versionado; no ejecutar nuevamente fuera del historial de migración porque volvería a conceder permisos de base retirados por un administrador. Prisma Client no se versiona y debe generarse tras clonar, cambiar esquema o reinstalar dependencias. El esquema utiliza UUID, por lo que los módulos posteriores deben adaptar el DER preliminar BIGSERIAL.
 
-En otra terminal:
+Con el backend detenido (incluido el proceso start:dev en modo vigilancia), ejecutar desde la raíz:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/verify-phase2.ps1
 ```
+El script compila y arranca temporalmente dist/main.js, verifica la infraestructura y detiene solo el proceso que creó. Después de superar las pruebas, ejecutar pnpm run start:dev normalmente.
 
 Para visualizar:
 ```powershell
@@ -75,3 +74,6 @@ pnpm db:status
 ```
 
 La migración original usa BEGIN/COMMIT. No usar reset, db push, DROP ni borrar volúmenes. Si hay objetos parciales o una migración aplicada, detener y revisar antes de resolver. La ejecución PostgreSQL queda pendiente de prueba local.
+
+## Corrección de compilación y verificación
+El equipo confirmó las dos migraciones aplicadas, Prisma Client generado, 21 pruebas unitarias, 9 pruebas e2e y pruebas de integridad SQL aprobadas. El chequeo HTTP final falló mientras start:dev y el script compilaban simultáneamente sobre dist (MODULE_NOT_FOUND: ./app.module). Se fija rootDir=src para la compilación Nest, se excluyen los archivos externos de configuración y se desactiva la compilación incremental para builds reproducibles con deleteOutDir. La salida esperada es dist/main.js. El script ahora requiere detener el watcher, comprueba que el puerto 3000 esté libre, compila, ejecuta las pruebas, inicia el JS compilado en un proceso Node propio, espera a que esté disponible, verifica infraestructura y OpenAPI y lo detiene en finally. No detener procesos ajenos ni ejecutar migraciones. No modificar el historial de migraciones que ya fueron aplicadas correctamente. El procedimiento se limita al entorno local estándar (PORT=3000). Validación final del cambio pendiente de ejecución local.
