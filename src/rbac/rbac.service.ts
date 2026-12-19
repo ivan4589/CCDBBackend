@@ -48,6 +48,10 @@ export class RbacService {
     const db=await this.db.getClient();const s=await this.snapshot(db,p);
     if(resourceBound.has(code)||!this.permits(s,code,ctx))throw deny();
   }
+  async requireInTransaction(t:Tx,p:Principal,code:string,ctx:Context={}){
+    const s=await this.snapshot(t,p);
+    if(resourceBound.has(code)||!this.permits(s,code,ctx))throw deny();
+  }
   // Preliminary eligibility ONLY. Owning clinical/report module must independently verify assignment,
   // accreditation, consent, publication status and resource ownership before disclosing anything.
   async eligibleForResource(p:Principal,code:string,ctx:Context){
