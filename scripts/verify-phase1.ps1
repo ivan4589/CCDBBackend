@@ -12,5 +12,9 @@ $health = Invoke-RestMethod http://127.0.0.1:3000/health
 if ($health.status -ne 'ok') { throw 'Backend no disponible' }
 $infra = Invoke-RestMethod http://127.0.0.1:3000/health/infrastructure
 if ($infra.status -ne 'ok') { throw 'Infraestructura no disponible' }
+$swagger = Invoke-RestMethod http://127.0.0.1:3000/docs-json
+if ($swagger.info.title -ne 'CCDB API' -or -not $swagger.paths) {
+  throw 'Documento OpenAPI inválido'
+}
 $infra | Format-Table
-Write-Host 'Validaciones de fase 1 superadas. Revisar Mailpit y Swagger manualmente.'
+Write-Host 'Validaciones de fase 1 superadas. OpenAPI verificado; revisar interfaz Mailpit manualmente.'
