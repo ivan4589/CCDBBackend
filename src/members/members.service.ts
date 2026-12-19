@@ -35,8 +35,12 @@ export class MembersService {
   if(await t.asignacionCargo.findFirst({where:{persona_id:u.persona_id,...active(),rel_cargo_id:{codigo:'DIRECTOR',activo:true}}}))throw denied();
   return u;
  }
+ private async readMembers(p:Principal){
+  try{await this.rbac.require(p,'members.read.global');}
+  catch(e){if(!(e instanceof ForbiddenException))throw e;await this.rbac.require(p,'admission.approve');}
+ }
  async list(p:Principal,q:PageDto){
-  await this.rbac.require(p,'members.read.global');const db=await this.db.getClient();
+  await this.readMembers(p);const db=await this.db.getClient();
   const where:Prisma.UsuarioWhereInput={estado:q.estado,...(q.buscar?{OR:[{correo:{contains:q.buscar,mode:'insensitive'}},{rel_persona_id:{nombres:{contains:q.buscar,mode:'insensitive'}}},{rel_persona_id:{apellidos:{contains:q.buscar,mode:'insensitive'}}}]}:{})};
   const [total,items]=await Promise.all([db.usuario.count({where}),db.usuario.findMany({where,select:userSelect,skip:(q.pagina-1)*q.limite,take:q.limite,orderBy:{creado_en:'desc'}})]);
   return {total,pagina:q.pagina,limite:q.limite,items};
@@ -59,7 +63,7 @@ export class MembersService {
   return {...u,correoEnviado};
  }
  async profile(p:Principal,id:string){
-  if(id===p.user.id)await this.rbac.require(p,'profile.self',{ownerId:id});else await this.rbac.require(p,'members.read.global');
+  if(id===p.user.id)await this.rbac.require(p,'profile.self',{ownerId:id});else await this.readMembers(p);
   const db=await this.db.getClient();const u=await db.usuario.findUnique({where:{id},select:{...userSelect,rel_persona_id:true}});if(!u)throw missing();return u;
  }
  async editProfile(p:Principal,id:string,d:ProfileDto){
@@ -87,7 +91,7 @@ export class MembersService {
   await t.sesionUsuario.updateMany({where:{usuario_id:id,revocado_en:null},data:{revocado_en:new Date()}});return row;
  });}
  async history(p:Principal,id:string){
-  if(id===p.user.id)await this.rbac.require(p,'profile.self',{ownerId:id});else await this.rbac.require(p,'members.read.global');
+  if(id===p.user.id)await this.rbac.require(p,'profile.self',{ownerId:id});else await this.readMembers(p);
   const db=await this.db.getClient(),u=await this.target(db,id);
   return {estados:await db.historialEstadoUsuario.findMany({where:{usuario_id:id},orderBy:{creado_en:'desc'}}),adscripciones:await db.adscripcion.findMany({where:{persona_id:u.persona_id},include:{rel_unidad_id:true},orderBy:{desde:'desc'}}),cargos:await db.asignacionCargo.findMany({where:{persona_id:u.persona_id},include:{rel_cargo_id:true},orderBy:{desde:'desc'}}),responsabilidades:await db.responsableUnidad.findMany({where:{persona_id:u.persona_id},orderBy:{desde:'desc'}})};
  }
@@ -133,14 +137,14 @@ export class MembersService {
   return t.unidadOrganizacional.update({where:{id},data:d});
  });}
  async catalog(p:Principal,kind:'cargo'|'carrera'|'especialidad'){await this.rbac.require(p,'profile.self',{ownerId:p.user.id});const db=await this.db.getClient();if(kind==='cargo')return db.cargo.findMany({orderBy:{nombre:'asc'}});if(kind==='carrera')return db.carrera.findMany({orderBy:{nombre:'asc'}});return db.especialidad.findMany({orderBy:{nombre:'asc'}});}
- async createCatalog(p:Principal,kind:'cargo'|'carrera'|'especialidad',d:CatalogDto){return this.write(p,'units.manage','members.catalog.create',async t=>{if(kind==='cargo')return t.cargo.create({data:d});if(kind==='carrera')return t.carrera.create({data:d});return t.especialidad.create({data:d});});}
- async editCatalog(p:Principal,kind:'cargo'|'carrera'|'especialidad',id:string,d:CatalogEditDto){return this.write(p,'units.manage','members.catalog.edit',async t=>{
+ async createCatalog(p:Principal,kind:'cargo'|'carrera'|'especialidad',d:CatalogDto){return this.write<unknown>(p,'units.manage','members.catalog.create',async t=>{if(kind==='cargo')return t.cargo.create({data:d});if(kind==='carrera')return t.carrera.create({data:d});return t.especialidad.create({data:d});});}
+ async editCatalog(p:Principal,kind:'cargo'|'carrera'|'especialidad',id:string,d:CatalogEditDto){return this.write<unknown>(p,'units.manage','members.catalog.edit',async t=>{
   if(kind==='cargo'){const c=await t.cargo.findUnique({where:{id}});if(!c)throw missing();if(c.protegido||['DIRECTOR','ENCARGADO_AREA','SUPERVISOR_PROFESIONAL'].includes(c.codigo))throw denied();return t.cargo.update({where:{id},data:d});}
   if(kind==='carrera')return t.carrera.update({where:{id},data:d});return t.especialidad.update({where:{id},data:d});
  });}
  async assign(p:Principal,d:AssignmentDto,kind:'adscription'|'responsibility'){
   const code=kind==='adscription'?'membership.change':'responsibilities.manage.global';
-  return this.write(p,code,'members.'+kind+'.grant',async t=>{
+  return this.write<unknown>(p,code,'members.'+kind+'.grant',async t=>{
    const u=await this.protectedTarget(t,p,d.usuarioId);const unit=await t.unidadOrganizacional.findUnique({where:{id:d.unidadId}});
    if(u.estado!=='ACTIVO'||!unit?.activo||['DIR','SEC','RH_VOL','RH_PRA','RH_MOD'].includes(unit.codigo))throw new BadRequestException('Usuario o unidad no elegible');
    const common={persona_id:u.persona_id,unidad_id:unit.id,hasta:expiry(d.hasta)};
@@ -152,8 +156,8 @@ export class MembersService {
  async assignCargo(p:Principal,d:CargoAssignmentDto){return this.write(p,'membership.change','members.cargo.grant',async t=>{
   const u=await this.protectedTarget(t,p,d.usuarioId),c=await t.cargo.findUnique({where:{id:d.cargoId}}),unit=await t.unidadOrganizacional.findUnique({where:{id:d.unidadId}});
   if(!c?.activo||!unit?.activo||u.estado!=='ACTIVO'||['DIRECTOR','SUPERVISOR_PROFESIONAL'].includes(c.codigo))throw denied();
-  if(c.codigo==='ENCARGADO_AREA'&&unit.tipo!=='AREA')throw new BadRequestException('Se requiere área');
-  if(await t.asignacionCargo.findFirst({where:{persona_id:u.persona_id,cargo_id:c.id,unidad_id:unit.id,...active()}}))throw new ConflictException('Cargo vigente');
+  if(c.codigo==='ENCARGADO_AREA'&&(unit.tipo!=='AREA'||age(u.rel_persona_id.fecha_nacimiento)<18))throw new BadRequestException('Se requiere área');
+  if(await t.asignacionCargo.findFirst({where:{...(c.codigo==='ENCARGADO_AREA'?{}:{persona_id:u.persona_id}),cargo_id:c.id,unidad_id:unit.id,...active()}}))throw new ConflictException('Cargo vigente');
   const row=await t.asignacionCargo.create({data:{persona_id:u.persona_id,cargo_id:c.id,unidad_id:unit.id,asignado_por_id:p.user.id,motivo:d.motivo,hasta:expiry(d.hasta)}});
   if(c.codigo==='ENCARGADO_AREA'){
    const role=await t.rol.findUniqueOrThrow({where:{codigo:'AREA_MANAGER'}});
@@ -175,7 +179,7 @@ export class MembersService {
   }
   await t.auditoria.create({data:{actor_id:p.user.id,accion:'members.assignment.reason',recurso:'members',recurso_id:id,resultado:'OK',metadatos:{motivo:reason}}});return {ok:true};
  });}
- async membership(p:Principal,id:string,d:MembershipDto){return this.write(p,'membership.change','members.membership',async t=>{
+ async membership(p:Principal,id:string,d:MembershipDto){return this.write<unknown>(p,'membership.change','members.membership',async t=>{
   const u=await this.protectedTarget(t,p,id);if(u.estado!=='ACTIVO')throw denied();
   const at=new Date(),units=await t.unidadOrganizacional.findMany({where:{codigo:{in:Object.values(modalities)}}});
   if(d.modalidad!=='NINGUNA'){

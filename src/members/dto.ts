@@ -97,8 +97,3 @@ export class AvalDto {
  @IsIn(['CURSO','POSTULACION','ATENCION_PROFESIONAL','DIVULGACION_INFORME']) finalidad!:'CURSO'|'POSTULACION'|'ATENCION_PROFESIONAL'|'DIVULGACION_INFORME';
  @IsString() @Length(3,500) alcance_detalle!:string;
 }
-export class PdfDto {
- @IsIn(['IDENTIDAD','ACREDITACION','AVAL_PARENTAL','POSTULACION','OTRO']) contexto!:string;
- @IsString() @Length(1,255) nombre!:string;
- @IsString() @Length(8,13981016) contenido!:string;
-}
