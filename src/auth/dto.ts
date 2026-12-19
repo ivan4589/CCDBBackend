@@ -22,3 +22,12 @@ export class RevokeDto { @IsUUID() id!:string; }
 export class GoogleDto { @IsString() @Length(20,8192) idToken!:string; @Matches(/^[A-Za-z0-9_-]{43}$/) nonce!:string; @IsOptional() @IsString() @Length(6,80) segundoFactor?:string; }
 export class GoogleLinkDto extends GoogleDto { @IsString() @Length(1,128) contrasena!:string; }
 export class EnrollDto { @IsString() @Length(1,128) contrasena!:string; }
+export class GoogleRegisterDto {
+  @IsString() @Length(20,8192) idToken!:string;
+  @Matches(/^[A-Za-z0-9_-]{43}$/) nonce!:string;
+  @IsString() @Length(1,120) nombres!:string;
+  @IsString() @Length(1,120) apellidos!:string;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) fechaNacimiento!:string;
+  @IsString() @Length(5,30) celular!:string;
+  @Equals(true) aceptaPrivacidad!:boolean;
+}

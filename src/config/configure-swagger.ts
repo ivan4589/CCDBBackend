@@ -8,5 +8,51 @@ export function configureSwagger(app: INestApplication) {
     .setVersion('0.3.0')
     .addBearerAuth()
     .build();
-  SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, swagger));
+  SwaggerModule.setup('docs', app, () => {
+    const doc=SwaggerModule.createDocument(app,swagger);
+    const str={type:'string' as const};
+    const email={...str,format:'email'};
+    const pass={...str,format:'password',minLength:12,maxLength:128};
+    const currentPass={...pass,minLength:1};
+    const code={...str,pattern:'^[0-9]{6}
+}
+};
+    const nonce={...str,pattern:'^[A-Za-z0-9_-]{43}
+}
+};
+    const personal={nombres:str,apellidos:str,fechaNacimiento:{...str,format:'date'},celular:str,aceptaPrivacidad:{type:'boolean' as const}};
+    const google={idToken:str,nonce};
+    const routes=[
+      ['register','Registro público',{correo:email,...personal,contrasena:pass},[]],
+      ['verify-email','Verificación OTP',{correo:email,codigo:code},[]],
+      ['resend','Reenviar OTP',{correo:email},[]],
+      ['forgot-password','Solicitar recuperación',{correo:email},[]],
+      ['reset-password','Restablecer contraseña',{correo:email,codigo:code,contrasena:pass},[]],
+      ['login','Iniciar sesión',{correo:email,contrasena:currentPass,recordar:{type:'boolean' as const},segundoFactor:str},['recordar','segundoFactor']],
+      ['refresh','Rotar tokens',{refreshToken:nonce},[]],
+      ['logout','Cerrar sesión',{},[]],
+      ['sessions/revoke','Revocar sesión',{id:{...str,format:'uuid'}},[]],
+      ['change-password','Cambiar contraseña',{actual:currentPass,nueva:pass},[]],
+      ['totp/enroll','Configurar TOTP',{contrasena:currentPass},[]],
+      ['totp/confirm','Confirmar TOTP',{codigo:code},[]],
+      ['google/challenge','Nonce Google',{},[]],
+      ['google/register','Registro Google',{...google,...personal},[]],
+      ['google/login','Login Google',{...google,segundoFactor:str},['segundoFactor']],
+      ['google/link','Vincular Google',{...google,contrasena:currentPass,segundoFactor:str},['segundoFactor']],
+    ] as const;
+    const protectedPaths=new Set(['logout','sessions/revoke','change-password','totp/enroll','totp/confirm','google/link','me','sessions']);
+    for(const [path,summary,properties,optional] of routes){
+      const op=doc.paths['/auth/'+path]?.post;
+      if(!op)continue;
+      op.summary=summary;op.tags=['Autenticación'];
+      if(Object.keys(properties).length)op.requestBody={required:path!=='refresh',content:{'application/json':{schema:{type:'object',properties,required:Object.keys(properties).filter(k=>!(optional as readonly string[]).includes(k)),additionalProperties:false}}}};
+      if(path==='refresh')op.description='Bearer/CLI: refreshToken en JSON. Navegador: cookie HttpOnly con Origin y X-CCDB-Client: browser.';
+      if(protectedPaths.has(path))op.security=[{bearer:[]}];
+      op.responses={...op.responses,'400':{description:'Entrada inválida'},'401':{description:'Credenciales, sesión o segundo factor inválidos'},'403':{description:'Origen no autorizado'},'429':{description:'Límite de solicitudes'}};
+    }
+    for(const path of ['me','sessions']){
+      const op=doc.paths['/auth/'+path]?.get;if(op){op.tags=['Autenticación'];op.summary=path==='me'?'Identidad actual':'Sesiones activas';op.security=[{bearer:[]}];}
+    }
+    return doc;
+  });
 }
