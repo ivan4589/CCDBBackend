@@ -49,6 +49,28 @@ export function configureSwagger(app: INestApplication) {
     for(const path of ['me','sessions']){
       const op=doc.paths['/auth/'+path]?.get;if(op){op.tags=['Autenticación'];op.summary=path==='me'?'Identidad actual':'Sesiones activas';op.security=[{bearer:[]}];}
     }
+    const uuid={type:'string' as const,format:'uuid'};
+    const scope={type:'string' as const,enum:['GLOBAL','AREA','INSTITUCION','PROPIO']};
+    const grantProps={usuarioId:uuid,elementoId:uuid,alcance:scope,unidadId:uuid,institucionId:uuid,hasta:{...str,format:'date-time'},motivo:str};
+    const grantSchema={type:'object' as const,properties:grantProps,required:['usuarioId','elementoId','alcance','motivo'],additionalProperties:false};
+    const bodies=[
+      ['/rbac/roles','post',{type:'object' as const,properties:{codigo:str,nombre:str,descripcion:str},required:['codigo','nombre']}],
+      ['/rbac/roles/{id}','patch',{type:'object' as const,properties:{nombre:str,descripcion:str,activo:{type:'boolean' as const}}}],
+      ['/rbac/permissions','post',{type:'object' as const,properties:{codigo:str,recurso:str,accion:str,alcance:scope,descripcion:str},required:['codigo','recurso','accion','alcance']}],
+      ['/rbac/roles/{id}/permissions','post',{type:'object' as const,properties:{permisoId:uuid,habilitado:{type:'boolean' as const}},required:['permisoId','habilitado']}],
+      ...['roles','permissions'].flatMap(kind=>[
+        ['/rbac/grants/'+kind,'post',grantSchema] as const,
+        ['/rbac/grants/'+kind+'/bulk','post',{type:'object' as const,properties:{asignaciones:{type:'array' as const,items:grantSchema,minItems:1,maxItems:50}},required:['asignaciones']}] as const,
+        ['/rbac/grants/'+kind+'/{id}/revoke','post',{type:'object' as const,properties:{motivo:str},required:['motivo']}] as const,
+      ]),
+    ] as const;
+    for(const [path,method,schema] of bodies){
+      const operation=method==='patch'?doc.paths[path]?.patch:doc.paths[path]?.post;
+      if(operation)operation.requestBody={required:true,content:{'application/json':{schema:{...schema,additionalProperties:false}}}};
+    }
+    for(const [path,item] of Object.entries(doc.paths))if(path.startsWith('/rbac/')){
+      for(const op of [item.get,item.post,item.patch])if(op){op.tags=['Roles y permisos'];op.security=[{bearer:[]}];op.responses={...op.responses,'401':{description:'Sesión inválida'},'403':{description:'Operación no autorizada'},'409':{description:'Conflicto de asignación'}};}
+    }
     return doc;
   });
 }

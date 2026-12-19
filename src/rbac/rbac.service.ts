@@ -106,7 +106,7 @@ export class RbacService {
     if(!role||!perm)throw new NotFoundException();
     if(role.protegido||protectedRoleCodes.has(role.codigo)||!this.delegable(s,perm,{},true))throw deny();
     if(await t.usuarioRol.count({where:{rol_id:id,revocado_en:null,OR:[{hasta:null},{hasta:{gt:new Date()}}]}}))throw new ConflictException('Revocar asignaciones vigentes antes de modificar permisos del rol');
-    if(enabled)await t.rolPermiso.upsert({where:{rol_id_permiso_id:{rol_id:id,permiso_id:permId}},create:{rol_id:id,permiso_id:permId},update:{}});
+    if(enabled){if(!await t.rolPermiso.findFirst({where:{rol_id:id,permiso_id:permId}}))await t.rolPermiso.create({data:{rol_id:id,permiso_id:permId}});}
     else await t.rolPermiso.deleteMany({where:{rol_id:id,permiso_id:permId}});
     await this.audit(t,p,'rbac.role.permission',id,{permisoId:permId,habilitado:enabled});return {ok:true};
   });}
@@ -128,6 +128,7 @@ export class RbacService {
     if(kind==='role'){
       this.assert(s,'roles.elevated.grant');
       const role=await t.rol.findUnique({where:{id:d.elementoId},include:{back_rol_permiso_rol_id:{include:{rel_permiso_id:true}}}});if(!role?.activo)throw new BadRequestException('Rol no activo');
+      if(role.codigo==='ADMIN'&&!this.permits(s,'roles.manage'))throw deny();
       if(role.codigo==='SUPER_ADMIN')throw deny(); // initial bootstrap only; succession is a separate controlled procedure.
       if(role.codigo==='INSTITUTION_REP'){this.assert(s,'institutions.representatives.grant');if(d.alcance!=='INSTITUCION')throw deny();}
       else if(role.codigo==='AREA_MANAGER'){this.assert(s,'areas.cross.grant');if(d.alcance!=='AREA')throw deny();}
@@ -156,6 +157,7 @@ export class RbacService {
       if(row.rel_rol_id.codigo==='VOLUNTEER')this.assert(s,'membership.change');
       if(row.rel_rol_id.codigo==='INSTITUTION_REP')this.assert(s,'institutions.representatives.grant');
       if(row.rel_rol_id.codigo==='AREA_MANAGER')this.assert(s,'areas.cross.grant');
+      if(row.rel_rol_id.codigo==='ADMIN')this.assert(s,'roles.manage');
       if(row.desde>at)throw new ConflictException('Asignación futura requiere revisión');
       if(!row.revocado_en)await t.usuarioRol.update({where:{id},data:{revocado_en:at}});
     }else{
