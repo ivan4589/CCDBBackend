@@ -4,7 +4,7 @@ import type { Prisma, Usuario } from '../generated/prisma/client';
 import { DatabaseService } from '../infrastructure/database.service';
 import { AuthMailService } from './mail.service';
 import { digest,equal,otp,opaque,key,seal,unseal,base32,matchTotp } from './crypto';
-import type { RegisterDto, LoginDto } from './dto';
+import type { RegisterDto, LoginDto, GoogleRegisterDto } from './dto';
 
 type Tx=Prisma.TransactionClient;
 type Purpose='VERIFICAR_CORREO'|'RECUPERAR_CONTRASENA';
@@ -168,7 +168,7 @@ export class AuthService {
       if(fresh.estado!=='ACTIVO'||!fresh.correo_verificado_en)return null;
       if(!valid||fresh.contrasena_hash!==u.contrasena_hash){await this.failure(t,fresh);return null;}
       const f=await this.factor(t,u.id,d.segundoFactor);
-      if(f.exists&&!f.valid){if(d.segundoFactor)await this.failure(t,fresh);return {mfaRequired:true};}
+      if(f.exists&&!f.valid){if(d.segundoFactor){await this.failure(t,fresh);return null;}return {mfaRequired:true};}
       return this.newSession(t,fresh,f.valid,!!d.recordar);
     });
     if(!result)throw denied();return result;
@@ -205,16 +205,42 @@ export class AuthService {
       return {accessToken:await this.access(s.usuario_id,next.id),refreshToken:refresh,expiresIn:900};
     });if(!result)throw denied();return result;
   }
+  async googleRegister(subject:string,email:string,d:GoogleRegisterDto){
+    this.checkKeys();email=normalized(email);
+    const birth=new Date(d.fechaNacimiento+'T00:00:00Z');
+    const limit=new Date();limit.setUTCFullYear(limit.getUTCFullYear()-13);
+    if(!Number.isFinite(birth.getTime())||birth.toISOString().slice(0,10)!==d.fechaNacimiento||birth>limit||!d.nombres.trim()||!d.apellidos.trim())throw new BadRequestException('Datos inválidos o edad menor de 13 años');
+    // All new Google accounts verify mailbox ownership locally; never merge existing accounts.
+    let code:string|null;
+    try{code=await this.tx(async t=>{
+      if(await t.usuario.findUnique({where:{correo:email}})||await t.identidadOAuth.findUnique({where:{proveedor_subject:{proveedor:'google',subject}}}))throw new ConflictException('Cuenta existente: iniciar sesión y vincular explícitamente');
+      const p=await t.persona.create({data:{nombres:d.nombres.trim(),apellidos:d.apellidos.trim(),celular:d.celular,fecha_nacimiento:birth}});
+      const u=await t.usuario.create({data:{persona_id:p.id,correo:email}});
+      const role=await t.rol.findUniqueOrThrow({where:{codigo:'EXTERNAL_USER'}});
+      await t.usuarioRol.create({data:{usuario_id:u.id,rol_id:role.id,alcance:'PROPIO',origen:'REGISTRO_PUBLICO'}});
+      await t.identidadOAuth.create({data:{usuario_id:u.id,proveedor:'google',subject}});
+      await t.consentimiento.create({data:{persona_id:p.id,actor_persona_id:p.id,finalidad:'PRIVACIDAD_CUENTA',version_politica:'dev-v1'}});
+      await this.audit(t,'auth.google.register',u.id);
+      return this.issueOtp(t,u.id,email,'VERIFICAR_CORREO');
+    });}catch(e){if((e as {code?:string}).code==='P2002')throw new ConflictException('Cuenta existente: iniciar sesión y vincular explícitamente');throw e;}
+    await this.deliver(email,code,'VERIFICAR_CORREO');
+    return {mensaje:'Verifica tu correo para activar la cuenta.'};
+  }
   async googleLogin(subject:string,email:string,secondFactor?:string){
     this.checkKeys();
     const result=await this.tx(async t=>{
       const identity=await t.identidadOAuth.findUnique({where:{proveedor_subject:{proveedor:'google',subject}}});
       if(!identity)return null;
       await this.lock(t,identity.usuario_id);
-      const u=await t.usuario.findUniqueOrThrow({where:{id:identity.usuario_id}});
+      let u=await t.usuario.findUniqueOrThrow({where:{id:identity.usuario_id}});
+      if(u.estado==='BLOQUEADO'&&u.bloqueado_hasta&&u.bloqueado_hasta<=now()){
+        u=await t.usuario.update({where:{id:u.id},data:{estado:'ACTIVO',bloqueado_hasta:null}});
+        await t.historialEstadoUsuario.create({data:{usuario_id:u.id,estado_anterior:'BLOQUEADO',estado_nuevo:'ACTIVO',motivo:'Fin bloqueo temporal',automatico:true}});
+        await this.audit(t,'auth.unlock',u.id);
+      }
       if(u.estado!=='ACTIVO'||!u.correo_verificado_en||u.correo!==normalized(email))return null;
       const f=await this.factor(t,u.id,secondFactor);
-      if(f.exists&&!f.valid){if(secondFactor)await this.failure(t,u);return {mfaRequired:true};}
+      if(f.exists&&!f.valid){if(secondFactor){await this.failure(t,u);return null;}return {mfaRequired:true};}
       return this.newSession(t,u,f.valid,false);
     });if(!result)throw denied();return result;
   }
