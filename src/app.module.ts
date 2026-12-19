@@ -6,8 +6,10 @@ import { InfrastructureModule } from './infrastructure/infrastructure.module';
 
 import { AuthModule } from './auth/auth.module';
 
+import { RbacModule } from './rbac/rbac.module';
+
 @Module({
-  imports: [InfrastructureModule, AuthModule],
+  imports: [InfrastructureModule, AuthModule, RbacModule],
   controllers: [AppController, HealthController],
   providers: [AppService],
 })

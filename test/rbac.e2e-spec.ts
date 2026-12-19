@@ -1,0 +1,20 @@
+import { Test } from '@nestjs/testing';
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/config/configure-app';
+import { AuthService } from '../src/auth/auth.service';
+import { RbacService } from '../src/rbac/rbac.service';
+describe('RBAC HTTP contract (mocked services)',()=>{
+ let app:INestApplication<App>;
+ const authenticate=jest.fn().mockResolvedValue({user:{id:'test'},sessionId:'test',limited:false});
+ const effective=jest.fn().mockResolvedValue({roles:['EXTERNAL_USER'],director:false,permisos:[]});
+ const createRole=jest.fn().mockResolvedValue({id:'test'});
+ beforeAll(async()=>{const m=await Test.createTestingModule({imports:[AppModule]}).overrideProvider(AuthService).useValue({authenticate}).overrideProvider(RbacService).useValue({effective,createRole}).compile();app=m.createNestApplication();configureApp(app,'http://localhost:5173');await app.init();});
+ afterAll(async()=>{await app.close();});
+ it('rejects missing token',()=>request(app.getHttpServer()).get('/rbac/me').expect(401));
+ it('returns own permissions',()=>request(app.getHttpServer()).get('/rbac/me').set('Authorization','Bearer fake').expect(200).expect({roles:['EXTERNAL_USER'],director:false,permisos:[]}));
+ it('rejects protected flag injection',async()=>{await request(app.getHttpServer()).post('/rbac/roles').set('Authorization','Bearer fake').send({codigo:'CUSTOM_TEST',nombre:'Test',protegido:true}).expect(400);expect(createRole).not.toHaveBeenCalled();});
+ it('rejects invalid role code',()=>request(app.getHttpServer()).post('/rbac/roles').set('Authorization','Bearer fake').send({codigo:'bad',nombre:'Test'}).expect(400));
+});
