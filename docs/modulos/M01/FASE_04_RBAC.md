@@ -32,3 +32,5 @@ El script valida Prisma, compila, ejecuta Jest, e2e, integridad SQL, verifica in
 
 ## Decisiones pendientes
 Validar con CCDB la política de sucesión de SUPER_ADMIN y la concesión de permisos sensibles o individuales reservados. Fase 5: administración de usuarios, director, responsables, adscripciones, vínculos institucionales y acreditaciones. Los permisos sensibles que requieren recurso se integrarán en sus módulos respectivos. El catálogo existente no se elimina ni se vuelve a sembrar. La interfaz frontend se desarrollará en fases posteriores. No usar en producción antes de revisión de seguridad y pruebas.
+
+La asignación masiva exige Dirección y permisos de administración; no se entrega esa facultad por ser SUPER_ADMIN. Las asignaciones sensibles genéricas permanecen bloqueadas hasta definir su flujo de aprobación especializado. No se afirma que la fase esté validada hasta ejecutar las pruebas locales.

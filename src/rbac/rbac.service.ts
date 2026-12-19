@@ -14,7 +14,7 @@ export class RbacService {
     const at=new Date();
     const user=await t.usuario.findUnique({where:{id:p.user.id}});
     const session=await t.sesionUsuario.findUnique({where:{id:p.sessionId}});
-    if(!user||user.estado!=='ACTIVO'||!user.correo_verificado_en||!session||session.usuario_id!==user.id||session.revocado_en||session.expira_en<=at)throw deny();
+    if(p.limited||!user||user.estado!=='ACTIVO'||!user.correo_verificado_en||!session||session.usuario_id!==user.id||session.revocado_en||session.expira_en<=at)throw deny();
     const mfa=!!session.mfa_verificado_en;
     const [roles,individual,cargo,units,access]=await Promise.all([
       t.usuarioRol.findMany({where:{usuario_id:user.id,...active(at),rel_rol_id:{activo:true}},include:{rel_rol_id:{include:{back_rol_permiso_rol_id:{include:{rel_permiso_id:true}}}}}}),
@@ -146,7 +146,7 @@ export class RbacService {
     await this.audit(t,p,'rbac.permission.grant',row.id,{usuarioId:d.usuarioId,permisoId:perm.id,motivo:common.motivo});return row;
   }
   async grantOne(p:Principal,d:GrantDto,kind:'role'|'permission'){return this.write(p,'rbac.grant', (t,s)=>this.grant(t,p,s,d,kind));}
-  async bulk(p:Principal,items:GrantDto[],kind:'role'|'permission'){return this.write(p,'rbac.bulk',async(t,s)=>{this.assert(s,'admission.bulk');const rows=[];for(const d of items)rows.push(await this.grant(t,p,s,d,kind));return {total:rows.length,asignaciones:rows};});}
+  async bulk(p:Principal,items:GrantDto[],kind:'role'|'permission'){return this.write(p,'rbac.bulk',async(t,s)=>{this.assert(s,'admission.bulk');const rows:unknown[]=[];for(const d of items)rows.push(await this.grant(t,p,s,d,kind));return {total:rows.length,asignaciones:rows};});}
   async revoke(p:Principal,id:string,kind:'role'|'permission',reason:string){return this.write(p,'rbac.revoke',async(t,s)=>{
     this.assert(s,'users.manage');if(!reason.trim())throw new BadRequestException('Motivo obligatorio');
     const at=new Date();
