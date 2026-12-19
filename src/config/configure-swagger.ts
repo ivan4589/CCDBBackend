@@ -14,12 +14,8 @@ export function configureSwagger(app: INestApplication) {
     const email={...str,format:'email'};
     const pass={...str,format:'password',minLength:12,maxLength:128};
     const currentPass={...pass,minLength:1};
-    const code={...str,pattern:'^[0-9]{6}
-}
-};
-    const nonce={...str,pattern:'^[A-Za-z0-9_-]{43}
-}
-};
+    const code={...str,pattern:/^[0-9]{6}$/.source};
+    const nonce={...str,pattern:/^[A-Za-z0-9_-]{43}$/.source};
     const personal={nombres:str,apellidos:str,fechaNacimiento:{...str,format:'date'},celular:str,aceptaPrivacidad:{type:'boolean' as const}};
     const google={idToken:str,nonce};
     const routes=[
