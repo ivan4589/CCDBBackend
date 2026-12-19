@@ -35,3 +35,6 @@ En Windows verificar permisos NTFS de storage/private; los modos POSIX no son ga
 - Revisión y merge del segundo PR tras pruebas locales.
 
 Las pruebas automatizadas y de ejecución del segundo PR aún no se han ejecutado desde el entorno de edición. El siguiente paso es fase 2: modelo de datos y migraciones, Prisma Client y datos iniciales.
+
+## Corrección de compatibilidad Jest/Swagger
+El equipo confirmó infraestructura completa, Prisma válido, compilación y 21 pruebas unitarias correctas. Jest e2e no pudo cargar el módulo ESM de Swagger desde la configuración HTTP compartida. Se separa configureSwagger del middleware común y se conserva su llamada en main.ts. Las nueve pruebas e2e siguen utilizando el middleware real y no importan Swagger. El script comprueba adicionalmente /docs-json del backend real; no se omiten pruebas HTTP ni se cambian versiones de dependencias. Reiniciar el backend después de actualizar. La ejecución de las pruebas corregidas está pendiente de confirmación local.
