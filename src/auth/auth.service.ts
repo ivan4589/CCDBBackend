@@ -253,7 +253,7 @@ export class AuthService {
       if(old?.verificado_en)throw new ConflictException('Segundo factor ya configurado');
       if(old)await t.factorTOTP.update({where:{id:old.id},data:{revocado_en:now()}});
       const secret=randomBytes(20),encoded=base32(secret);
-      await t.factorTOTP.create({data:{usuario_id:p.user.id,secreto_cifrado:seal(secret,p.user.id),version_clave:'v1'}});
+      await t.factorTOTP.create({data:{usuario_id:p.user.id,secreto_cifrado:new Uint8Array(seal(secret,p.user.id)),version_clave:'v1'}});
       await this.audit(t,'auth.totp.enroll',p.user.id);
       return {secret:encoded,uri:'otpauth://totp/'+encodeURIComponent('CCDB:'+p.user.correo)+'?secret='+encoded+'&issuer=CCDB&digits=6&period=30'};
     });
