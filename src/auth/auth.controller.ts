@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, Post, UnauthorizedException, Header, HttpCode, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { RegisterDto,LoginDto,EmailDto,OtpDto,ResetDto,RefreshDto,ChangeDto,TotpDto,RevokeDto,GoogleDto,GoogleLinkDto } from './dto';
+import { RegisterDto,LoginDto,EmailDto,OtpDto,ResetDto,RefreshDto,ChangeDto,TotpDto,RevokeDto,GoogleDto,GoogleLinkDto,EnrollDto } from './dto';
 
 import { GoogleService } from './google.service';
 import { GoogleChallengeService } from './google-challenge.service';
@@ -26,6 +26,6 @@ export class AuthController {
   @Post('logout') @HttpCode(200) async logout(@Headers('authorization') h:string){const p=await this.auth.authenticate(this.token(h),true);return this.auth.revoke(p,p.sessionId);}
   @Post('sessions/revoke') @HttpCode(200) async revoke(@Headers('authorization') h:string,@Body() d:RevokeDto){return this.auth.revoke(await this.auth.authenticate(this.token(h)),d.id);}
   @Post('change-password') @HttpCode(200) async change(@Headers('authorization') h:string,@Body() d:ChangeDto){return this.auth.change(await this.auth.authenticate(this.token(h)),d.actual,d.nueva);}
-  @Post('totp/enroll') @HttpCode(200) async enroll(@Headers('authorization') h:string){return this.auth.enroll(await this.auth.authenticate(this.token(h),true));}
+  @Post('totp/enroll') @HttpCode(200) async enroll(@Headers('authorization') h:string,@Body() d:EnrollDto){return this.auth.enroll(await this.auth.authenticate(this.token(h),true),d.contrasena);}
   @Post('totp/confirm') @HttpCode(200) async confirm(@Headers('authorization') h:string,@Body() d:TotpDto){return this.auth.confirmFactor(await this.auth.authenticate(this.token(h),true),d.codigo);}
 }

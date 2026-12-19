@@ -40,8 +40,9 @@ export class AuthService {
   private async policy(t:Tx,id:string){
     const roles=await this.roles(t,id), policy=await t.politicaSeguridadUsuario.findUnique({where:{usuario_id:id}});
     const admin=roles.some(r=>['SUPER_ADMIN','ADMIN','INSTITUTION_REP'].includes(r));
+    const sensitiveRole=await t.usuarioRol.findFirst({where:{usuario_id:id,revocado_en:null,desde:{lte:now()},OR:[{hasta:null},{hasta:{gt:now()}}],rel_rol_id:{activo:true,back_rol_permiso_rol_id:{some:{rel_permiso_id:{activo:true,sensible:true}}}}}});
     const sensitive=await t.usuarioPermiso.findFirst({where:{usuario_id:id,revocado_en:null,desde:{lte:now()},OR:[{hasta:null},{hasta:{gt:now()}}],rel_permiso_id:{activo:true,sensible:true}}});
-    return {roles,admin,required:admin||!!policy?.mfa_requerido||!!sensitive,idle:Math.min(admin?30:1440,policy?.inactividad_minutos??1440),max:Math.min(admin?480:43200,policy?.duracion_maxima_minutos??43200)};
+    return {roles,admin,required:admin||!!policy?.mfa_requerido||!!sensitive||!!sensitiveRole,idle:Math.min(admin?30:1440,policy?.inactividad_minutos??1440),max:Math.min(admin?480:43200,policy?.duracion_maxima_minutos??43200)};
   }
   private async issueOtp(t:Tx,id:string,email:string,purpose:Purpose){
     const recent=await t.codigoOTP.findFirst({where:{usuario_id:id,finalidad:purpose,creado_en:{gt:later(-60000)}}});
@@ -244,8 +245,10 @@ export class AuthService {
       await t.usuario.update({where:{id:p.user.id},data:{contrasena_hash:hash}});
       await t.sesionUsuario.updateMany({where:{usuario_id:p.user.id,revocado_en:null},data:{revocado_en:now()}});await this.audit(t,'auth.password.change',p.user.id);return {ok:true};});
   }
-  async enroll(p:Principal){
-    return this.tx(async t=>{await this.lock(t,p.user.id);await this.current(t,p.user.id,p.sessionId,true);
+  async enroll(p:Principal,password:string){
+    if(!await this.verify(p.user.contrasena_hash,password))throw denied();
+    return this.tx(async t=>{await this.lock(t,p.user.id);const fresh=await this.current(t,p.user.id,p.sessionId,true);
+      if(fresh.user.contrasena_hash!==p.user.contrasena_hash)throw denied();
       const old=await t.factorTOTP.findFirst({where:{usuario_id:p.user.id,revocado_en:null}});
       if(old?.verificado_en)throw new ConflictException('Segundo factor ya configurado');
       if(old)await t.factorTOTP.update({where:{id:old.id},data:{revocado_en:now()}});

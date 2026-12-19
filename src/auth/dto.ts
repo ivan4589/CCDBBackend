@@ -21,3 +21,4 @@ export class TotpDto { @Matches(/^\d{6}$/) codigo!:string; }
 export class RevokeDto { @IsUUID() id!:string; }
 export class GoogleDto { @IsString() @Length(20,8192) idToken!:string; @Matches(/^[A-Za-z0-9_-]{43}$/) nonce!:string; @IsOptional() @IsString() @Length(6,80) segundoFactor?:string; }
 export class GoogleLinkDto extends GoogleDto { @IsString() @Length(1,128) contrasena!:string; }
+export class EnrollDto { @IsString() @Length(1,128) contrasena!:string; }
