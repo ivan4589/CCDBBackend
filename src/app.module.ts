@@ -4,8 +4,10 @@ import { AppService } from './app.service';
 import { HealthController } from './health.controller';
 import { InfrastructureModule } from './infrastructure/infrastructure.module';
 
+import { AuthModule } from './auth/auth.module';
+
 @Module({
-  imports: [InfrastructureModule],
+  imports: [InfrastructureModule, AuthModule],
   controllers: [AppController, HealthController],
   providers: [AppService],
 })
