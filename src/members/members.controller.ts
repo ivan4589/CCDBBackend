@@ -34,6 +34,7 @@ export class MembersController {
  @Get('institutions/admin') institutionAdmin(@Req() r:AuthRequest){return this.m.institutionAdmin(r.principal!);}
  @Post('institutions') createInstitution(@Req() r:AuthRequest,@Body() d:InstitutionDto){return this.m.createInstitution(r.principal!,d);}
  @Patch('institutions/:id') editInstitution(@Req() r:AuthRequest,@Param('id',ParseUUIDPipe) id:string,@Body() d:InstitutionDto){return this.m.editInstitution(r.principal!,id,d);}
+ @Post('institutions/:id/deactivate') deactivate(@Req() r:AuthRequest,@Param('id',ParseUUIDPipe) id:string,@Body() d:ReasonDto){return this.m.deactivateInstitution(r.principal!,id,d.motivo);}
  @Get('institutions/:id/representatives') reps(@Req() r:AuthRequest,@Param('id',ParseUUIDPipe) id:string){return this.m.representatives(r.principal!,id);}
  @Post('institutions/:id/representatives') rep(@Req() r:AuthRequest,@Param('id',ParseUUIDPipe) id:string,@Body() d:RepresentativeDto){return this.m.representative(r.principal!,id,d);}
  @Post('representatives/:id/revoke') revokeRep(@Req() r:AuthRequest,@Param('id',ParseUUIDPipe) id:string,@Body() d:ReasonDto){return this.m.revokeRepresentative(r.principal!,id,d.motivo);}
@@ -43,6 +44,7 @@ export class MembersController {
  @Get('specialties') specialties(@Req() r:AuthRequest){return this.m.catalog(r.principal!,'especialidad');}
  @Post('specialties') specialty(@Req() r:AuthRequest,@Body() d:CatalogDto){return this.m.createCatalog(r.principal!,'especialidad',d);}
  @Patch('specialties/:id') editSpecialty(@Req() r:AuthRequest,@Param('id',ParseUUIDPipe) id:string,@Body() d:CatalogEditDto){return this.m.editCatalog(r.principal!,'especialidad',id,d);}
+ @Post('specialties/:id/declare') declareSpecialty(@Req() r:AuthRequest,@Param('id',ParseUUIDPipe) id:string){return this.m.specialty(r.principal!,id);}
  @Post('formation') formation(@Req() r:AuthRequest,@Body() d:FormationDto){return this.m.formation(r.principal!,d);}
  @Post('accreditations') accreditation(@Req() r:AuthRequest,@Body() d:AccreditationDto){return this.m.accreditation(r.principal!,d);}
  @Get('accreditations/pending') pendingAcc(@Req() r:AuthRequest){return this.m.pendingReviews(r.principal!,'credentials');}

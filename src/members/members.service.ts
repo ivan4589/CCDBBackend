@@ -200,6 +200,15 @@ export class MembersService {
  async institutionAdmin(p:Principal){await this.rbac.require(p,'institutions.representatives.grant');return (await this.db.getClient()).institucion.findMany({orderBy:{nombre:'asc'}});}
  async createInstitution(p:Principal,d:InstitutionDto){return this.write(p,'institutions.representatives.grant','members.institution.create',t=>t.institucion.create({data:d}));}
  async editInstitution(p:Principal,id:string,d:InstitutionDto){return this.write(p,'institutions.representatives.grant','members.institution.edit',t=>t.institucion.update({where:{id},data:d}));}
+ async deactivateInstitution(p:Principal,id:string,reason:string){return this.write(p,'institutions.representatives.grant','members.institution.deactivate',async t=>{
+  const row=await t.institucion.findUnique({where:{id}});if(!row)throw missing();
+  const at=new Date();await t.institucion.update({where:{id},data:{activo:false}});
+  await t.accesoInstitucional.updateMany({where:{institucion_id:id,revocado_en:null,desde:{lte:at}},data:{revocado_en:at}});
+  await t.usuarioRol.updateMany({where:{institucion_id:id,revocado_en:null,desde:{lte:at}},data:{revocado_en:at}});
+  await t.usuarioPermiso.updateMany({where:{institucion_id:id,revocado_en:null,desde:{lte:at}},data:{revocado_en:at}});
+  await t.auditoria.create({data:{actor_id:p.user.id,accion:'members.institution.reason',recurso:'members',recurso_id:id,resultado:'OK',metadatos:{motivo:reason}}});
+  return {ok:true};
+ });}
  async representatives(p:Principal,id:string){await this.rbac.require(p,'institutions.representatives.grant');return (await this.db.getClient()).accesoInstitucional.findMany({where:{institucion_id:id},orderBy:{desde:'desc'}});}
  async representative(p:Principal,id:string,d:RepresentativeDto){return this.write(p,'institutions.representatives.grant','members.representative.grant',async t=>{
   const u=await this.protectedTarget(t,p,d.usuarioId),i=await t.institucion.findUnique({where:{id}});
@@ -233,10 +242,16 @@ export class MembersService {
   if(!await t.carrera.findFirst({where:{id:d.carrera_id,activo:true}}))throw missing();
   return t.formacionAcademica.create({data:{...d,persona_id:p.user.persona_id}});
  },{ownerId:p.user.id});}
+ async specialty(p:Principal,id:string){return this.write(p,'profile.self','members.specialty.declare',async t=>{
+  if(!await t.especialidad.findFirst({where:{id,activo:true}}))throw missing();
+  if(await t.personaEspecialidad.findFirst({where:{persona_id:p.user.persona_id,especialidad_id:id,...active()}}))throw new ConflictException('Especialidad vigente');
+  return t.personaEspecialidad.create({data:{persona_id:p.user.persona_id,especialidad_id:id}});
+ },{ownerId:p.user.id});}
  async accreditation(p:Principal,d:AccreditationDto){return this.write(p,'profile.self','members.accreditation.submit',async t=>{
   const f=await t.formacionAcademica.findFirst({where:{id:d.formacion_id,persona_id:p.user.persona_id,condicion:'TITULADO'}});
   const doc=await t.documento.findFirst({where:{id:d.documento_id,propietario_id:p.user.persona_id,contexto:'ACREDITACION',eliminado_en:null}});
   if(!f||!doc||doc.estado_seguridad==='RECHAZADO')throw denied();
+  if(d.especialidad_id&&!await t.especialidad.findFirst({where:{id:d.especialidad_id,activo:true}}))throw missing();
   return t.acreditacionProfesional.create({data:d});
  },{ownerId:p.user.id});}
  async credentialReview(p:Principal,id:string,d:ReviewDto){return this.write(p,'credentials.verify','members.accreditation.review',async t=>{
@@ -250,7 +265,7 @@ export class MembersService {
   const db=await this.db.getClient(),u=await this.target(db,id);
   const formaciones=await db.formacionAcademica.findMany({where:{persona_id:u.persona_id}});
   const acreditaciones=await db.acreditacionProfesional.findMany({where:{formacion_id:{in:formaciones.map(x=>x.id)}}});
-  const at=new Date();return {formaciones,acreditaciones,requiereSupervision:!acreditaciones.some(a=>a.estado==='VERIFICADO'&&(!a.vigente_desde||a.vigente_desde<=at)&&(!a.vigente_hasta||a.vigente_hasta>=at)),nota:'Elegibilidad general; validar especialidad y caso en módulo profesional'};
+  const at=new Date();const seguros=new Set((await db.documento.findMany({where:{id:{in:acreditaciones.map(a=>a.documento_id)},estado_seguridad:'SEGURO',eliminado_en:null},select:{id:true}})).map(d=>d.id));return {formaciones,acreditaciones,especialidades:await db.personaEspecialidad.findMany({where:{persona_id:u.persona_id,...active()},include:{rel_especialidad_id:true}}),requiereSupervision:!acreditaciones.some(a=>seguros.has(a.documento_id)&&a.estado==='VERIFICADO'&&(!a.vigente_desde||a.vigente_desde<=at)&&(!a.vigente_hasta||a.vigente_hasta>=at)),nota:'Elegibilidad general; validar especialidad y caso en módulo profesional'};
  }
  async emergency(p:Principal,d:EmergencyDto){return this.write(p,'profile.self','members.emergency',async t=>{
   const existing=await t.contactoEmergencia.findFirst({where:{persona_id:p.user.persona_id}});
