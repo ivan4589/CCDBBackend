@@ -11,8 +11,17 @@ const password=randomBytes(24).toString('hex'), changed=randomBytes(24).toString
 const origin='http://localhost:5173';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let passed=0;
+const loginWindows=new Map();
 function ok(condition,label){assert.ok(condition,label);console.log('PASS '+label);passed++;}
 async function call(path,body,token,expected=200,extra={}){
+  // Do not bypass actual local rate limiting; wait for the fixed window to end.
+  if(path==='login'&&body?.correo){
+    const current=loginWindows.get(body.correo);
+    if(current&&current.count>=10&&Date.now()<current.end)await sleep(current.end-Date.now()+1000);
+    const active=loginWindows.get(body.correo);
+    if(!active||Date.now()>=active.end)loginWindows.set(body.correo,{count:1,end:Date.now()+61000});
+    else active.count++;
+  }
   const headers={...extra};
   if(body!==undefined)headers['Content-Type']='application/json';
   if(token)headers.Authorization='Bearer '+token;
