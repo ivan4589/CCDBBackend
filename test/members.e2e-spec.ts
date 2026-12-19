@@ -1,0 +1,20 @@
+import { Test } from '@nestjs/testing';
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/config/configure-app';
+import { AuthService } from '../src/auth/auth.service';
+import { MembersService } from '../src/members/members.service';
+describe('Members HTTP contract',()=>{
+ let app:INestApplication<App>;
+ const authenticate=jest.fn().mockResolvedValue({user:{id:'test'},sessionId:'test',limited:false});
+ const list=jest.fn().mockResolvedValue({total:0,items:[]});
+ const createUser=jest.fn();
+ beforeAll(async()=>{const m=await Test.createTestingModule({imports:[AppModule]}).overrideProvider(AuthService).useValue({authenticate}).overrideProvider(MembersService).useValue({list,createUser}).compile();app=m.createNestApplication();configureApp(app,'http://localhost:5173');await app.init();});
+ afterAll(async()=>{await app.close();});
+ it('rejects missing credentials',()=>request(app.getHttpServer()).get('/members/users').expect(401));
+ it('validates pagination',()=>request(app.getHttpServer()).get('/members/users?limite=101').set('Authorization','Bearer fake').expect(400));
+ it('supports pagination',()=>request(app.getHttpServer()).get('/members/users?pagina=1&limite=20').set('Authorization','Bearer fake').expect(200));
+ it('rejects role injection on account creation',async()=>{await request(app.getHttpServer()).post('/members/users').set('Authorization','Bearer fake').send({correo:'test@example.invalid',nombres:'Test',apellidos:'User',fechaNacimiento:'2000-01-01',celular:'70000000',rol:'SUPER_ADMIN'}).expect(400);expect(createUser).not.toHaveBeenCalled();});
+});

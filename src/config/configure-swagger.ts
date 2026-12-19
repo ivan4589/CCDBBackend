@@ -4,8 +4,8 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 export function configureSwagger(app: INestApplication) {
   const swagger = new DocumentBuilder()
     .setTitle('CCDB API')
-    .setDescription('Desarrollo local - M01 fase 4')
-    .setVersion('0.4.0')
+    .setDescription('Desarrollo local - M01 fase 5')
+    .setVersion('0.5.0')
     .addBearerAuth()
     .build();
   SwaggerModule.setup('docs', app, () => {
@@ -71,6 +71,11 @@ export function configureSwagger(app: INestApplication) {
     for(const [path,item] of Object.entries(doc.paths))if(path.startsWith('/rbac/')){
       for(const op of [item.get,item.post,item.patch])if(op){op.tags=['Roles y permisos'];op.security=[{bearer:[]}];op.responses={...op.responses,'401':{description:'Sesión inválida'},'403':{description:'Operación no autorizada'},'409':{description:'Conflicto de asignación'}};}
     }
+    for(const [path,item] of Object.entries(doc.paths))if(path.startsWith('/members/')){
+      for(const op of [item.get,item.post,item.patch])if(op){op.tags=['Usuarios y organización'];op.security=[{bearer:[]}];op.responses={...op.responses,'400':{description:'Datos inválidos'},'401':{description:'Sesión inválida'},'403':{description:'Operación no autorizada'},'409':{description:'Conflicto de estado'}};}
+    }
+    const upload=doc.paths['/members/documents/{context}']?.post;
+    if(upload)upload.requestBody={required:true,content:{'multipart/form-data':{schema:{type:'object',properties:{file:{type:'string',format:'binary'}},required:['file']}}}};
     return doc;
   });
 }

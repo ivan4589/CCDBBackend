@@ -48,6 +48,10 @@ export class RbacService {
     const db=await this.db.getClient();const s=await this.snapshot(db,p);
     if(resourceBound.has(code)||!this.permits(s,code,ctx))throw deny();
   }
+  async requireInTransaction(t:Tx,p:Principal,code:string,ctx:Context={}){
+    const s=await this.snapshot(t,p);
+    if(resourceBound.has(code)||!this.permits(s,code,ctx))throw deny();
+  }
   // Preliminary eligibility ONLY. Owning clinical/report module must independently verify assignment,
   // accreditation, consent, publication status and resource ownership before disclosing anything.
   async eligibleForResource(p:Principal,code:string,ctx:Context){
@@ -129,7 +133,7 @@ export class RbacService {
       this.assert(s,'roles.elevated.grant');
       const role=await t.rol.findUnique({where:{id:d.elementoId},include:{back_rol_permiso_rol_id:{include:{rel_permiso_id:true}}}});if(!role?.activo)throw new BadRequestException('Rol no activo');
       if(role.codigo==='ADMIN'&&!this.permits(s,'roles.manage'))throw deny();
-      if(role.codigo==='SUPER_ADMIN')throw deny(); // initial bootstrap only; succession is a separate controlled procedure.
+      if(['SUPER_ADMIN','VOLUNTEER','INSTITUTION_REP'].includes(role.codigo))throw deny(); // initial bootstrap only; succession is a separate controlled procedure.
       if(role.codigo==='INSTITUTION_REP'){this.assert(s,'institutions.representatives.grant');if(d.alcance!=='INSTITUCION')throw deny();}
       else if(role.codigo==='AREA_MANAGER'){this.assert(s,'areas.cross.grant');if(d.alcance!=='AREA')throw deny();}
       else if(role.codigo==='ADMIN'){if(d.alcance!=='GLOBAL')throw deny();}
@@ -153,7 +157,7 @@ export class RbacService {
     if(kind==='role'){
       this.assert(s,'roles.elevated.grant');
       const row=await t.usuarioRol.findUnique({where:{id},include:{rel_rol_id:true}});if(!row)throw new NotFoundException();
-      if(row.usuario_id===p.user.id||row.rel_rol_id.codigo==='SUPER_ADMIN')throw deny();
+      if(row.usuario_id===p.user.id||['SUPER_ADMIN','VOLUNTEER','INSTITUTION_REP'].includes(row.rel_rol_id.codigo)||row.origen==='VINCULACION'||row.origen==='INSTITUCIONAL')throw deny();
       if(row.rel_rol_id.codigo==='VOLUNTEER')this.assert(s,'membership.change');
       if(row.rel_rol_id.codigo==='INSTITUTION_REP')this.assert(s,'institutions.representatives.grant');
       if(row.rel_rol_id.codigo==='AREA_MANAGER')this.assert(s,'areas.cross.grant');
