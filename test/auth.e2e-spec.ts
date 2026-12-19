@@ -17,5 +17,5 @@ describe('Auth HTTP validation (mocked service)',()=>{
   it('rejects invalid registration',async()=>{await request(app.getHttpServer()).post('/auth/register').send({correo:'bad'}).expect(400);expect(register).not.toHaveBeenCalled();});
   it('rejects public role injection',async()=>{await request(app.getHttpServer()).post('/auth/register').send({correo:'test@example.invalid',nombres:'Test',apellidos:'User',fechaNacimiento:'2000-01-01',celular:'12345678',contrasena:'long-password-123',aceptaPrivacidad:true,rol:'SUPER_ADMIN'}).expect(400);expect(register).not.toHaveBeenCalled();});
   it('requires bearer for me',async()=>{await request(app.getHttpServer()).get('/auth/me').expect(401);});
-  it('accepts valid DTO',async()=>{await request(app.getHttpServer()).post('/auth/register').send({correo:'test@example.invalid',nombres:'Test',apellidos:'User',fechaNacimiento:'2000-01-01',celular:'12345678',contrasena:'long-password-123',aceptaPrivacidad:true}).expect(200);expect(register).toHaveBeenCalledTimes(1);});
+  it('accepts valid DTO',async()=>{await request(app.getHttpServer()).post('/auth/register').send({correo:'test@example.invalid',nombres:'Test',apellidos:'User',fechaNacimiento:'2000-01-01',celular:'12345678',contrasena:'long-password-123',aceptaPrivacidad:true}).expect(200).expect('Cache-Control','no-store');expect(register).toHaveBeenCalledTimes(1);});
 });
