@@ -1,14 +1,697 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
+// M01: identidad, autorización contextual y datos compartidos.
+// Autenticación propia NestJS (ADR-001). No hay dependencia auth.users.
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
+  provider = "prisma-client"
+  output = "../src/generated/prisma"
   moduleFormat = "cjs"
 }
-
 datasource db {
   provider = "postgresql"
 }
+
+enum EstadoCuenta {
+  PENDIENTE_VERIFICACION
+  ACTIVO
+  BLOQUEADO
+  SUSPENDIDO
+  INACTIVO
+}
+
+enum Alcance {
+  GLOBAL
+  AREA
+  INSTITUCION
+  PROPIO
+}
+
+enum TipoUnidad {
+  DIRECCION
+  APOYO
+  SECRETARIA
+  AREA
+  UNIDAD
+  GRUPO_PERSONAL
+}
+
+enum EstadoRevision {
+  PENDIENTE
+  VERIFICADO
+  OBSERVADO
+  RECHAZADO
+  REVOCADO
+}
+
+enum CondicionAcademica {
+  ESTUDIANTE
+  EGRESADO
+  TITULADO
+}
+
+enum FinalidadOTP {
+  VERIFICAR_CORREO
+  RECUPERAR_CONTRASENA
+  CAMBIAR_CORREO
+}
+
+enum EstadoArchivo {
+  PENDIENTE
+  SEGURO
+  RECHAZADO
+}
+
+enum FinalidadAval {
+  CURSO
+  POSTULACION
+  ATENCION_PROFESIONAL
+  DIVULGACION_INFORME
+}
+
+enum OrigenConcesion {
+  ADMINISTRATIVO
+  REGISTRO_PUBLICO
+  VINCULACION
+  INSTITUCIONAL
+}
+
+model Persona {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombres String @db.VarChar(120)
+  apellidos String @db.VarChar(120)
+  fecha_nacimiento DateTime? @db.Date
+  tipo_documento String? @db.VarChar(30)
+  documento_identidad String? @db.VarChar(40)
+  emisor_documento String? @db.VarChar(60)
+  celular String? @db.VarChar(30)
+  domicilio String?
+  foto_documento_id String? @db.Uuid
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_foto_documento_id Documento? @relation("Persona_foto_documento_id", fields: [foto_documento_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "persona_foto_documento_id_fkey")
+  back_usuario_persona_id Usuario? @relation("Usuario_persona_id")
+  back_asignacion_cargo_persona_id AsignacionCargo[] @relation("AsignacionCargo_persona_id")
+  back_adscripcion_persona_id Adscripcion[] @relation("Adscripcion_persona_id")
+  back_responsable_unidad_persona_id ResponsableUnidad[] @relation("ResponsableUnidad_persona_id")
+  back_documento_propietario_id Documento[] @relation("Documento_propietario_id")
+  back_relacion_tutor_tutor_persona_id RelacionTutor[] @relation("RelacionTutor_tutor_persona_id")
+  back_relacion_tutor_menor_persona_id RelacionTutor[] @relation("RelacionTutor_menor_persona_id")
+  back_contacto_emergencia_persona_id ContactoEmergencia[] @relation("ContactoEmergencia_persona_id")
+  back_formacion_academica_persona_id FormacionAcademica[] @relation("FormacionAcademica_persona_id")
+  back_persona_especialidad_persona_id PersonaEspecialidad[] @relation("PersonaEspecialidad_persona_id")
+  back_consentimiento_persona_id Consentimiento[] @relation("Consentimiento_persona_id")
+  back_consentimiento_actor_persona_id Consentimiento[] @relation("Consentimiento_actor_persona_id")
+  @@unique([tipo_documento, documento_identidad, emisor_documento], map: "persona_tipo_documento_documento_identidad_emisor_documento_key")
+  @@index([apellidos, nombres], map: "persona_apellidos_nombres_idx")
+  @@map("persona")
+}
+
+model Usuario {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id String @db.Uuid
+  correo String @db.VarChar(254)
+  contrasena_hash String?
+  correo_verificado_en DateTime? @db.Timestamptz(3)
+  estado EstadoCuenta @default(PENDIENTE_VERIFICACION)
+  expediente_completo Boolean @default(false)
+  bloqueado_hasta DateTime? @db.Timestamptz(3)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_persona_id Persona @relation("Usuario_persona_id", fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_persona_id_fkey")
+  back_usuario_rol_usuario_id UsuarioRol[] @relation("UsuarioRol_usuario_id")
+  back_usuario_rol_asignado_por_id UsuarioRol[] @relation("UsuarioRol_asignado_por_id")
+  back_usuario_permiso_usuario_id UsuarioPermiso[] @relation("UsuarioPermiso_usuario_id")
+  back_usuario_permiso_autorizado_por_id UsuarioPermiso[] @relation("UsuarioPermiso_autorizado_por_id")
+  back_asignacion_cargo_asignado_por_id AsignacionCargo[] @relation("AsignacionCargo_asignado_por_id")
+  back_adscripcion_asignado_por_id Adscripcion[] @relation("Adscripcion_asignado_por_id")
+  back_responsable_unidad_autorizado_por_id ResponsableUnidad[] @relation("ResponsableUnidad_autorizado_por_id")
+  back_documento_cargado_por_id Documento[] @relation("Documento_cargado_por_id")
+  back_relacion_tutor_verificado_por_id RelacionTutor[] @relation("RelacionTutor_verificado_por_id")
+  back_autorizacion_parental_verificado_por_id AutorizacionParental[] @relation("AutorizacionParental_verificado_por_id")
+  back_acreditacion_profesional_verificado_por_id AcreditacionProfesional[] @relation("AcreditacionProfesional_verificado_por_id")
+  back_acceso_institucional_usuario_id AccesoInstitucional[] @relation("AccesoInstitucional_usuario_id")
+  back_acceso_institucional_autorizado_por_id AccesoInstitucional[] @relation("AccesoInstitucional_autorizado_por_id")
+  back_politica_seguridad_usuario_usuario_id PoliticaSeguridadUsuario? @relation("PoliticaSeguridadUsuario_usuario_id")
+  back_politica_seguridad_usuario_modificado_por_id PoliticaSeguridadUsuario[] @relation("PoliticaSeguridadUsuario_modificado_por_id")
+  back_identidad_oauth_usuario_id IdentidadOAuth[] @relation("IdentidadOAuth_usuario_id")
+  back_sesion_usuario_usuario_id SesionUsuario[] @relation("SesionUsuario_usuario_id")
+  back_codigo_otp_usuario_id CodigoOTP[] @relation("CodigoOTP_usuario_id")
+  back_factor_totp_usuario_id FactorTOTP[] @relation("FactorTOTP_usuario_id")
+  back_codigo_recuperacion_mfa_usuario_id CodigoRecuperacionMFA[] @relation("CodigoRecuperacionMFA_usuario_id")
+  back_historial_estado_usuario_usuario_id HistorialEstadoUsuario[] @relation("HistorialEstadoUsuario_usuario_id")
+  back_historial_estado_usuario_actor_id HistorialEstadoUsuario[] @relation("HistorialEstadoUsuario_actor_id")
+  back_configuracion_responsable_id Configuracion[] @relation("Configuracion_responsable_id")
+  back_auditoria_actor_id Auditoria[] @relation("Auditoria_actor_id")
+  @@unique([persona_id], map: "usuario_persona_id_key")
+  @@unique([correo], map: "usuario_correo_key")
+  @@index([estado], map: "usuario_estado_idx")
+  @@map("usuario")
+}
+
+model Rol {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigo String @db.VarChar(60)
+  nombre String @db.VarChar(120)
+  descripcion String?
+  protegido Boolean @default(false)
+  activo Boolean @default(true)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  back_rol_permiso_rol_id RolPermiso[] @relation("RolPermiso_rol_id")
+  back_usuario_rol_rol_id UsuarioRol[] @relation("UsuarioRol_rol_id")
+  @@unique([codigo], map: "rol_codigo_key")
+  @@map("rol")
+}
+
+model Permiso {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigo String @db.VarChar(100)
+  recurso String @db.VarChar(60)
+  accion String @db.VarChar(60)
+  descripcion String?
+  alcance Alcance
+  requiere_direccion Boolean @default(false)
+  sensible Boolean @default(false)
+  activo Boolean @default(true)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  back_rol_permiso_permiso_id RolPermiso[] @relation("RolPermiso_permiso_id")
+  back_usuario_permiso_permiso_id UsuarioPermiso[] @relation("UsuarioPermiso_permiso_id")
+  @@unique([codigo], map: "permiso_codigo_key")
+  @@map("permiso")
+}
+
+model RolPermiso {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rol_id String @db.Uuid
+  permiso_id String @db.Uuid
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_rol_id Rol @relation("RolPermiso_rol_id", fields: [rol_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "rol_permiso_rol_id_fkey")
+  rel_permiso_id Permiso @relation("RolPermiso_permiso_id", fields: [permiso_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "rol_permiso_permiso_id_fkey")
+  @@unique([rol_id, permiso_id], map: "rol_permiso_rol_id_permiso_id_key")
+  @@index([permiso_id], map: "rol_permiso_permiso_id_idx")
+  @@map("rol_permiso")
+}
+
+model UnidadOrganizacional {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigo String @db.VarChar(60)
+  nombre String @db.VarChar(180)
+  tipo TipoUnidad
+  padre_id String? @db.Uuid
+  apoya_a_id String? @db.Uuid
+  activo Boolean @default(true)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_padre_id UnidadOrganizacional? @relation("UnidadOrganizacional_padre_id", fields: [padre_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "unidad_organizacional_padre_id_fkey")
+  rel_apoya_a_id UnidadOrganizacional? @relation("UnidadOrganizacional_apoya_a_id", fields: [apoya_a_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "unidad_organizacional_apoya_a_id_fkey")
+  back_unidad_organizacional_padre_id UnidadOrganizacional[] @relation("UnidadOrganizacional_padre_id")
+  back_unidad_organizacional_apoya_a_id UnidadOrganizacional[] @relation("UnidadOrganizacional_apoya_a_id")
+  back_usuario_rol_unidad_id UsuarioRol[] @relation("UsuarioRol_unidad_id")
+  back_usuario_permiso_unidad_id UsuarioPermiso[] @relation("UsuarioPermiso_unidad_id")
+  back_asignacion_cargo_unidad_id AsignacionCargo[] @relation("AsignacionCargo_unidad_id")
+  back_adscripcion_unidad_id Adscripcion[] @relation("Adscripcion_unidad_id")
+  back_responsable_unidad_unidad_id ResponsableUnidad[] @relation("ResponsableUnidad_unidad_id")
+  @@unique([codigo], map: "unidad_organizacional_codigo_key")
+  @@index([padre_id], map: "unidad_organizacional_padre_id_idx")
+  @@index([apoya_a_id], map: "unidad_organizacional_apoya_a_id_idx")
+  @@map("unidad_organizacional")
+}
+
+model Institucion {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre String @db.VarChar(200)
+  tipo String @db.VarChar(80)
+  correo_contacto String? @db.VarChar(254)
+  celular String? @db.VarChar(30)
+  direccion String?
+  activo Boolean @default(true)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  back_usuario_rol_institucion_id UsuarioRol[] @relation("UsuarioRol_institucion_id")
+  back_usuario_permiso_institucion_id UsuarioPermiso[] @relation("UsuarioPermiso_institucion_id")
+  back_acceso_institucional_institucion_id AccesoInstitucional[] @relation("AccesoInstitucional_institucion_id")
+  @@index([nombre], map: "institucion_nombre_idx")
+  @@index([activo], map: "institucion_activo_idx")
+  @@map("institucion")
+}
+
+model UsuarioRol {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id String @db.Uuid
+  rol_id String @db.Uuid
+  alcance Alcance
+  unidad_id String? @db.Uuid
+  institucion_id String? @db.Uuid
+  origen OrigenConcesion @default(ADMINISTRATIVO)
+  origen_referencia String? @db.VarChar(120)
+  asignado_por_id String? @db.Uuid
+  motivo String?
+  desde DateTime @default(now()) @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_usuario_id Usuario @relation("UsuarioRol_usuario_id", fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_rol_usuario_id_fkey")
+  rel_rol_id Rol @relation("UsuarioRol_rol_id", fields: [rol_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_rol_rol_id_fkey")
+  rel_unidad_id UnidadOrganizacional? @relation("UsuarioRol_unidad_id", fields: [unidad_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_rol_unidad_id_fkey")
+  rel_institucion_id Institucion? @relation("UsuarioRol_institucion_id", fields: [institucion_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_rol_institucion_id_fkey")
+  rel_asignado_por_id Usuario? @relation("UsuarioRol_asignado_por_id", fields: [asignado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_rol_asignado_por_id_fkey")
+  @@index([usuario_id, revocado_en], map: "usuario_rol_usuario_id_revocado_en_idx")
+  @@index([rol_id], map: "usuario_rol_rol_id_idx")
+  @@index([unidad_id], map: "usuario_rol_unidad_id_idx")
+  @@index([institucion_id], map: "usuario_rol_institucion_id_idx")
+  @@map("usuario_rol")
+}
+
+model UsuarioPermiso {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id String @db.Uuid
+  permiso_id String @db.Uuid
+  alcance Alcance
+  unidad_id String? @db.Uuid
+  institucion_id String? @db.Uuid
+  autorizado_por_id String @db.Uuid
+  motivo String
+  desde DateTime @default(now()) @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_usuario_id Usuario @relation("UsuarioPermiso_usuario_id", fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_permiso_usuario_id_fkey")
+  rel_permiso_id Permiso @relation("UsuarioPermiso_permiso_id", fields: [permiso_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_permiso_permiso_id_fkey")
+  rel_unidad_id UnidadOrganizacional? @relation("UsuarioPermiso_unidad_id", fields: [unidad_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_permiso_unidad_id_fkey")
+  rel_institucion_id Institucion? @relation("UsuarioPermiso_institucion_id", fields: [institucion_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_permiso_institucion_id_fkey")
+  rel_autorizado_por_id Usuario @relation("UsuarioPermiso_autorizado_por_id", fields: [autorizado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "usuario_permiso_autorizado_por_id_fkey")
+  @@index([usuario_id, revocado_en], map: "usuario_permiso_usuario_id_revocado_en_idx")
+  @@index([permiso_id], map: "usuario_permiso_permiso_id_idx")
+  @@index([unidad_id], map: "usuario_permiso_unidad_id_idx")
+  @@index([institucion_id], map: "usuario_permiso_institucion_id_idx")
+  @@map("usuario_permiso")
+}
+
+model Cargo {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigo String @db.VarChar(60)
+  nombre String @db.VarChar(120)
+  activo Boolean @default(true)
+  protegido Boolean @default(false)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  back_asignacion_cargo_cargo_id AsignacionCargo[] @relation("AsignacionCargo_cargo_id")
+  @@unique([codigo], map: "cargo_codigo_key")
+  @@map("cargo")
+}
+
+model AsignacionCargo {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id String @db.Uuid
+  cargo_id String @db.Uuid
+  unidad_id String? @db.Uuid
+  asignado_por_id String? @db.Uuid
+  motivo String
+  desde DateTime @default(now()) @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_persona_id Persona @relation("AsignacionCargo_persona_id", fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "asignacion_cargo_persona_id_fkey")
+  rel_cargo_id Cargo @relation("AsignacionCargo_cargo_id", fields: [cargo_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "asignacion_cargo_cargo_id_fkey")
+  rel_unidad_id UnidadOrganizacional? @relation("AsignacionCargo_unidad_id", fields: [unidad_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "asignacion_cargo_unidad_id_fkey")
+  rel_asignado_por_id Usuario? @relation("AsignacionCargo_asignado_por_id", fields: [asignado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "asignacion_cargo_asignado_por_id_fkey")
+  @@index([persona_id], map: "asignacion_cargo_persona_id_idx")
+  @@index([cargo_id], map: "asignacion_cargo_cargo_id_idx")
+  @@index([unidad_id], map: "asignacion_cargo_unidad_id_idx")
+  @@map("asignacion_cargo")
+}
+
+model Adscripcion {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id String @db.Uuid
+  unidad_id String @db.Uuid
+  motivo String
+  asignado_por_id String @db.Uuid
+  desde DateTime @default(now()) @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_persona_id Persona @relation("Adscripcion_persona_id", fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "adscripcion_persona_id_fkey")
+  rel_unidad_id UnidadOrganizacional @relation("Adscripcion_unidad_id", fields: [unidad_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "adscripcion_unidad_id_fkey")
+  rel_asignado_por_id Usuario @relation("Adscripcion_asignado_por_id", fields: [asignado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "adscripcion_asignado_por_id_fkey")
+  @@index([persona_id], map: "adscripcion_persona_id_idx")
+  @@index([unidad_id], map: "adscripcion_unidad_id_idx")
+  @@map("adscripcion")
+}
+
+model ResponsableUnidad {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id String @db.Uuid
+  unidad_id String @db.Uuid
+  autorizado_por_id String @db.Uuid
+  desde DateTime @default(now()) @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_persona_id Persona @relation("ResponsableUnidad_persona_id", fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "responsable_unidad_persona_id_fkey")
+  rel_unidad_id UnidadOrganizacional @relation("ResponsableUnidad_unidad_id", fields: [unidad_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "responsable_unidad_unidad_id_fkey")
+  rel_autorizado_por_id Usuario @relation("ResponsableUnidad_autorizado_por_id", fields: [autorizado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "responsable_unidad_autorizado_por_id_fkey")
+  @@index([persona_id], map: "responsable_unidad_persona_id_idx")
+  @@index([unidad_id], map: "responsable_unidad_unidad_id_idx")
+  @@map("responsable_unidad")
+}
+
+model Documento {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propietario_id String @db.Uuid
+  cargado_por_id String? @db.Uuid
+  clave_privada String @db.VarChar(300)
+  nombre_original String @db.VarChar(255)
+  mime String @db.VarChar(100)
+  tamano_bytes Int
+  sha256 String @db.VarChar(64)
+  estado_seguridad EstadoArchivo @default(PENDIENTE)
+  contexto String @db.VarChar(80)
+  eliminado_en DateTime? @db.Timestamptz(3)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_propietario_id Persona @relation("Documento_propietario_id", fields: [propietario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "documento_propietario_id_fkey")
+  rel_cargado_por_id Usuario? @relation("Documento_cargado_por_id", fields: [cargado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "documento_cargado_por_id_fkey")
+  back_persona_foto_documento_id Persona[] @relation("Persona_foto_documento_id")
+  back_autorizacion_parental_evidencia_id AutorizacionParental[] @relation("AutorizacionParental_evidencia_id")
+  back_acreditacion_profesional_documento_id AcreditacionProfesional[] @relation("AcreditacionProfesional_documento_id")
+  back_consentimiento_evidencia_id Consentimiento[] @relation("Consentimiento_evidencia_id")
+  @@unique([clave_privada], map: "documento_clave_privada_key")
+  @@index([propietario_id], map: "documento_propietario_id_idx")
+  @@index([estado_seguridad], map: "documento_estado_seguridad_idx")
+  @@map("documento")
+}
+
+model RelacionTutor {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tutor_persona_id String @db.Uuid
+  menor_persona_id String @db.Uuid
+  relacion String @db.VarChar(80)
+  estado EstadoRevision @default(PENDIENTE)
+  verificado_por_id String? @db.Uuid
+  verificado_en DateTime? @db.Timestamptz(3)
+  desde DateTime @default(now()) @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_tutor_persona_id Persona @relation("RelacionTutor_tutor_persona_id", fields: [tutor_persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "relacion_tutor_tutor_persona_id_fkey")
+  rel_menor_persona_id Persona @relation("RelacionTutor_menor_persona_id", fields: [menor_persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "relacion_tutor_menor_persona_id_fkey")
+  rel_verificado_por_id Usuario? @relation("RelacionTutor_verificado_por_id", fields: [verificado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "relacion_tutor_verificado_por_id_fkey")
+  back_autorizacion_parental_relacion_tutor_id AutorizacionParental[] @relation("AutorizacionParental_relacion_tutor_id")
+  @@index([tutor_persona_id], map: "relacion_tutor_tutor_persona_id_idx")
+  @@index([menor_persona_id], map: "relacion_tutor_menor_persona_id_idx")
+  @@map("relacion_tutor")
+}
+
+model AutorizacionParental {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  relacion_tutor_id String @db.Uuid
+  finalidad FinalidadAval
+  alcance_detalle String
+  evidencia_id String @db.Uuid
+  estado EstadoRevision @default(PENDIENTE)
+  verificado_por_id String? @db.Uuid
+  verificado_en DateTime? @db.Timestamptz(3)
+  desde DateTime @default(now()) @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_relacion_tutor_id RelacionTutor @relation("AutorizacionParental_relacion_tutor_id", fields: [relacion_tutor_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "autorizacion_parental_relacion_tutor_id_fkey")
+  rel_evidencia_id Documento @relation("AutorizacionParental_evidencia_id", fields: [evidencia_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "autorizacion_parental_evidencia_id_fkey")
+  rel_verificado_por_id Usuario? @relation("AutorizacionParental_verificado_por_id", fields: [verificado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "autorizacion_parental_verificado_por_id_fkey")
+  @@index([relacion_tutor_id, finalidad], map: "autorizacion_parental_relacion_tutor_id_finalidad_idx")
+  @@map("autorizacion_parental")
+}
+
+model ContactoEmergencia {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id String @db.Uuid
+  nombre_completo String @db.VarChar(180)
+  celular String @db.VarChar(30)
+  relacion String @db.VarChar(80)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_persona_id Persona @relation("ContactoEmergencia_persona_id", fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "contacto_emergencia_persona_id_fkey")
+  @@index([persona_id], map: "contacto_emergencia_persona_id_idx")
+  @@map("contacto_emergencia")
+}
+
+model Carrera {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigo String @db.VarChar(60)
+  nombre String @db.VarChar(180)
+  activo Boolean @default(true)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  back_formacion_academica_carrera_id FormacionAcademica[] @relation("FormacionAcademica_carrera_id")
+  @@unique([codigo], map: "carrera_codigo_key")
+  @@map("carrera")
+}
+
+model Especialidad {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigo String @db.VarChar(60)
+  nombre String @db.VarChar(180)
+  descripcion String?
+  activo Boolean @default(true)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  back_persona_especialidad_especialidad_id PersonaEspecialidad[] @relation("PersonaEspecialidad_especialidad_id")
+  back_acreditacion_profesional_especialidad_id AcreditacionProfesional[] @relation("AcreditacionProfesional_especialidad_id")
+  @@unique([codigo], map: "especialidad_codigo_key")
+  @@map("especialidad")
+}
+
+model FormacionAcademica {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id String @db.Uuid
+  carrera_id String @db.Uuid
+  institucion_formadora String @db.VarChar(200)
+  condicion CondicionAcademica
+  periodo_cursado String? @db.VarChar(60)
+  fecha_inicio DateTime? @db.Date
+  fecha_fin DateTime? @db.Date
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_persona_id Persona @relation("FormacionAcademica_persona_id", fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "formacion_academica_persona_id_fkey")
+  rel_carrera_id Carrera @relation("FormacionAcademica_carrera_id", fields: [carrera_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "formacion_academica_carrera_id_fkey")
+  back_acreditacion_profesional_formacion_id AcreditacionProfesional[] @relation("AcreditacionProfesional_formacion_id")
+  @@index([persona_id], map: "formacion_academica_persona_id_idx")
+  @@index([carrera_id], map: "formacion_academica_carrera_id_idx")
+  @@map("formacion_academica")
+}
+
+model PersonaEspecialidad {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id String @db.Uuid
+  especialidad_id String @db.Uuid
+  desde DateTime @default(now()) @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_persona_id Persona @relation("PersonaEspecialidad_persona_id", fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "persona_especialidad_persona_id_fkey")
+  rel_especialidad_id Especialidad @relation("PersonaEspecialidad_especialidad_id", fields: [especialidad_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "persona_especialidad_especialidad_id_fkey")
+  @@index([persona_id], map: "persona_especialidad_persona_id_idx")
+  @@index([especialidad_id], map: "persona_especialidad_especialidad_id_idx")
+  @@map("persona_especialidad")
+}
+
+model AcreditacionProfesional {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  formacion_id String @db.Uuid
+  especialidad_id String? @db.Uuid
+  documento_id String @db.Uuid
+  titulo String @db.VarChar(200)
+  registro_profesional String? @db.VarChar(100)
+  estado EstadoRevision @default(PENDIENTE)
+  verificado_por_id String? @db.Uuid
+  verificado_en DateTime? @db.Timestamptz(3)
+  observaciones String?
+  vigente_desde DateTime? @db.Date
+  vigente_hasta DateTime? @db.Date
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_formacion_id FormacionAcademica @relation("AcreditacionProfesional_formacion_id", fields: [formacion_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "acreditacion_profesional_formacion_id_fkey")
+  rel_especialidad_id Especialidad? @relation("AcreditacionProfesional_especialidad_id", fields: [especialidad_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "acreditacion_profesional_especialidad_id_fkey")
+  rel_documento_id Documento @relation("AcreditacionProfesional_documento_id", fields: [documento_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "acreditacion_profesional_documento_id_fkey")
+  rel_verificado_por_id Usuario? @relation("AcreditacionProfesional_verificado_por_id", fields: [verificado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "acreditacion_profesional_verificado_por_id_fkey")
+  @@index([formacion_id], map: "acreditacion_profesional_formacion_id_idx")
+  @@index([especialidad_id], map: "acreditacion_profesional_especialidad_id_idx")
+  @@index([estado], map: "acreditacion_profesional_estado_idx")
+  @@map("acreditacion_profesional")
+}
+
+model AccesoInstitucional {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id String @db.Uuid
+  institucion_id String @db.Uuid
+  cargo String @db.VarChar(120)
+  autorizado_por_id String @db.Uuid
+  motivo String
+  desde DateTime @default(now()) @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_usuario_id Usuario @relation("AccesoInstitucional_usuario_id", fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "acceso_institucional_usuario_id_fkey")
+  rel_institucion_id Institucion @relation("AccesoInstitucional_institucion_id", fields: [institucion_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "acceso_institucional_institucion_id_fkey")
+  rel_autorizado_por_id Usuario @relation("AccesoInstitucional_autorizado_por_id", fields: [autorizado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "acceso_institucional_autorizado_por_id_fkey")
+  @@index([usuario_id], map: "acceso_institucional_usuario_id_idx")
+  @@index([institucion_id], map: "acceso_institucional_institucion_id_idx")
+  @@map("acceso_institucional")
+}
+
+model PoliticaSeguridadUsuario {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id String @db.Uuid
+  mfa_requerido Boolean @default(false)
+  inactividad_minutos Int?
+  duracion_maxima_minutos Int?
+  motivo String?
+  modificado_por_id String? @db.Uuid
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_usuario_id Usuario @relation("PoliticaSeguridadUsuario_usuario_id", fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "politica_seguridad_usuario_usuario_id_fkey")
+  rel_modificado_por_id Usuario? @relation("PoliticaSeguridadUsuario_modificado_por_id", fields: [modificado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "politica_seguridad_usuario_modificado_por_id_fkey")
+  @@unique([usuario_id], map: "politica_seguridad_usuario_usuario_id_key")
+  @@map("politica_seguridad_usuario")
+}
+
+model IdentidadOAuth {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id String @db.Uuid
+  proveedor String @db.VarChar(40)
+  subject String @db.VarChar(255)
+  actualizado_en DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_usuario_id Usuario @relation("IdentidadOAuth_usuario_id", fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "identidad_oauth_usuario_id_fkey")
+  @@unique([proveedor, subject], map: "identidad_oauth_proveedor_subject_key")
+  @@unique([usuario_id, proveedor], map: "identidad_oauth_usuario_id_proveedor_key")
+  @@map("identidad_oauth")
+}
+
+model SesionUsuario {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id String @db.Uuid
+  refresh_hash String @db.VarChar(128)
+  familia_id String @db.Uuid
+  ultimo_acceso_en DateTime @default(now()) @db.Timestamptz(3)
+  expira_en DateTime @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  mfa_verificado_en DateTime? @db.Timestamptz(3)
+  dispositivo String? @db.VarChar(200)
+  reemplazada_por_id String? @db.Uuid
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_usuario_id Usuario @relation("SesionUsuario_usuario_id", fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "sesion_usuario_usuario_id_fkey")
+  rel_reemplazada_por_id SesionUsuario? @relation("SesionUsuario_reemplazada_por_id", fields: [reemplazada_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "sesion_usuario_reemplazada_por_id_fkey")
+  back_sesion_usuario_reemplazada_por_id SesionUsuario[] @relation("SesionUsuario_reemplazada_por_id")
+  @@unique([refresh_hash], map: "sesion_usuario_refresh_hash_key")
+  @@index([usuario_id, revocado_en], map: "sesion_usuario_usuario_id_revocado_en_idx")
+  @@index([familia_id], map: "sesion_usuario_familia_id_idx")
+  @@map("sesion_usuario")
+}
+
+model CodigoOTP {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id String @db.Uuid
+  finalidad FinalidadOTP
+  destino_correo String @db.VarChar(254)
+  digest String @db.VarChar(128)
+  expira_en DateTime @db.Timestamptz(3)
+  consumido_en DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  intentos Int @default(0)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_usuario_id Usuario @relation("CodigoOTP_usuario_id", fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "codigo_otp_usuario_id_fkey")
+  @@index([usuario_id, finalidad, expira_en], map: "codigo_otp_usuario_id_finalidad_expira_en_idx")
+  @@map("codigo_otp")
+}
+
+model FactorTOTP {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id String @db.Uuid
+  secreto_cifrado Bytes
+  version_clave String @db.VarChar(60)
+  verificado_en DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  ultimo_paso BigInt?
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_usuario_id Usuario @relation("FactorTOTP_usuario_id", fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "factor_totp_usuario_id_fkey")
+  @@index([usuario_id], map: "factor_totp_usuario_id_idx")
+  @@map("factor_totp")
+}
+
+model CodigoRecuperacionMFA {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id String @db.Uuid
+  digest String @db.VarChar(128)
+  consumido_en DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_usuario_id Usuario @relation("CodigoRecuperacionMFA_usuario_id", fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "codigo_recuperacion_mfa_usuario_id_fkey")
+  @@unique([digest], map: "codigo_recuperacion_mfa_digest_key")
+  @@index([usuario_id], map: "codigo_recuperacion_mfa_usuario_id_idx")
+  @@map("codigo_recuperacion_mfa")
+}
+
+model HistorialEstadoUsuario {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id String @db.Uuid
+  estado_anterior EstadoCuenta?
+  estado_nuevo EstadoCuenta
+  motivo String
+  actor_id String? @db.Uuid
+  automatico Boolean @default(false)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_usuario_id Usuario @relation("HistorialEstadoUsuario_usuario_id", fields: [usuario_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "historial_estado_usuario_usuario_id_fkey")
+  rel_actor_id Usuario? @relation("HistorialEstadoUsuario_actor_id", fields: [actor_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "historial_estado_usuario_actor_id_fkey")
+  @@index([usuario_id, creado_en], map: "historial_estado_usuario_usuario_id_creado_en_idx")
+  @@map("historial_estado_usuario")
+}
+
+model Consentimiento {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id String @db.Uuid
+  actor_persona_id String @db.Uuid
+  finalidad String @db.VarChar(100)
+  version_politica String @db.VarChar(60)
+  aceptado_en DateTime @default(now()) @db.Timestamptz(3)
+  retirado_en DateTime? @db.Timestamptz(3)
+  evidencia_id String? @db.Uuid
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_persona_id Persona @relation("Consentimiento_persona_id", fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "consentimiento_persona_id_fkey")
+  rel_actor_persona_id Persona @relation("Consentimiento_actor_persona_id", fields: [actor_persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "consentimiento_actor_persona_id_fkey")
+  rel_evidencia_id Documento? @relation("Consentimiento_evidencia_id", fields: [evidencia_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "consentimiento_evidencia_id_fkey")
+  @@index([persona_id, finalidad], map: "consentimiento_persona_id_finalidad_idx")
+  @@map("consentimiento")
+}
+
+model Configuracion {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clave String @db.VarChar(120)
+  valor Json
+  vigente_desde DateTime @default(now()) @db.Timestamptz(3)
+  vigente_hasta DateTime? @db.Timestamptz(3)
+  responsable_id String? @db.Uuid
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_responsable_id Usuario? @relation("Configuracion_responsable_id", fields: [responsable_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "configuracion_responsable_id_fkey")
+  @@unique([clave, vigente_desde], map: "configuracion_clave_vigente_desde_key")
+  @@index([clave], map: "configuracion_clave_idx")
+  @@map("configuracion")
+}
+
+model Auditoria {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actor_id String? @db.Uuid
+  accion String @db.VarChar(100)
+  recurso String @db.VarChar(80)
+  recurso_id String? @db.VarChar(120)
+  resultado String @db.VarChar(40)
+  metadatos Json?
+  correlacion_id String? @db.VarChar(100)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  rel_actor_id Usuario? @relation("Auditoria_actor_id", fields: [actor_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "auditoria_actor_id_fkey")
+  @@index([actor_id, creado_en], map: "auditoria_actor_id_creado_en_idx")
+  @@index([recurso, recurso_id], map: "auditoria_recurso_recurso_id_idx")
+  @@index([creado_en], map: "auditoria_creado_en_idx")
+  @@map("auditoria")
+}
+
