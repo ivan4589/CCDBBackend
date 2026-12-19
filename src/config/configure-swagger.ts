@@ -4,8 +4,8 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 export function configureSwagger(app: INestApplication) {
   const swagger = new DocumentBuilder()
     .setTitle('CCDB API')
-    .setDescription('Desarrollo local - M01 fase 3')
-    .setVersion('0.3.0')
+    .setDescription('Desarrollo local - M01 fase 4')
+    .setVersion('0.4.0')
     .addBearerAuth()
     .build();
   SwaggerModule.setup('docs', app, () => {
@@ -66,7 +66,7 @@ export function configureSwagger(app: INestApplication) {
     ] as const;
     for(const [path,method,schema] of bodies){
       const operation=method==='patch'?doc.paths[path]?.patch:doc.paths[path]?.post;
-      if(operation)operation.requestBody={required:true,content:{'application/json':{schema:{...schema,additionalProperties:false}}}};
+      if(operation)operation.requestBody={required:true,content:{'application/json':{schema:{...schema,required:'required' in schema?[...schema.required]:undefined,additionalProperties:false}}}};
     }
     for(const [path,item] of Object.entries(doc.paths))if(path.startsWith('/rbac/')){
       for(const op of [item.get,item.post,item.patch])if(op){op.tags=['Roles y permisos'];op.security=[{bearer:[]}];op.responses={...op.responses,'401':{description:'Sesión inválida'},'403':{description:'Operación no autorizada'},'409':{description:'Conflicto de asignación'}};}
