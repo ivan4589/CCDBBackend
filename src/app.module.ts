@@ -8,8 +8,10 @@ import { AuthModule } from './auth/auth.module';
 
 import { RbacModule } from './rbac/rbac.module';
 
+import { MembersModule } from './members/members.module';
+
 @Module({
-  imports: [InfrastructureModule, AuthModule, RbacModule],
+  imports: [InfrastructureModule, AuthModule, RbacModule, MembersModule],
   controllers: [AppController, HealthController],
   providers: [AppService],
 })

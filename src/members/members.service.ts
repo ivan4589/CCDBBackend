@@ -44,7 +44,7 @@ export class MembersService {
  async areaMembers(p:Principal,unitId:string,q:PageDto){
   await this.rbac.require(p,'members.read.area',{unitId});const db=await this.db.getClient();
   const where:Prisma.UsuarioWhereInput={estado:q.estado,rel_persona_id:{back_adscripcion_persona_id:{some:{unidad_id:unitId,...active()}}},...(q.buscar?{correo:{contains:q.buscar,mode:'insensitive'}}:{})};
-  const [total,items]=await Promise.all([db.usuario.count({where}),db.usuario.findMany({where,select:userSelect,skip:(q.pagina-1)*q.limite,take:q.limite})]);return {total,items};
+  const [total,items]=await Promise.all([db.usuario.count({where}),db.usuario.findMany({where,select:userSelect,skip:(q.pagina-1)*q.limite,take:q.limite,orderBy:{id:'asc'}})]);return {total,items};
  }
  async createUser(p:Principal,d:CreateUserDto){
   const u=await this.write(p,'users.create','members.user.create',async t=>{
@@ -91,6 +91,35 @@ export class MembersService {
   const db=await this.db.getClient(),u=await this.target(db,id);
   return {estados:await db.historialEstadoUsuario.findMany({where:{usuario_id:id},orderBy:{creado_en:'desc'}}),adscripciones:await db.adscripcion.findMany({where:{persona_id:u.persona_id},include:{rel_unidad_id:true},orderBy:{desde:'desc'}}),cargos:await db.asignacionCargo.findMany({where:{persona_id:u.persona_id},include:{rel_cargo_id:true},orderBy:{desde:'desc'}}),responsabilidades:await db.responsableUnidad.findMany({where:{persona_id:u.persona_id},orderBy:{desde:'desc'}})};
  }
+ async appointDirector(p:Principal,id:string,reason:string){
+  const db=await this.db.getClient();
+  return db.$transaction(async t=>{
+   await t.$queryRaw`SELECT pg_advisory_xact_lock(12004)::text`;
+   await this.rbac.requireInTransaction(t,p,'roles.elevated.grant');
+   const session=await t.sesionUsuario.findUnique({where:{id:p.sessionId}});
+   if(!session?.mfa_verificado_en||id===p.user.id||!await t.usuarioRol.findFirst({where:{usuario_id:p.user.id,alcance:'GLOBAL',...active(),rel_rol_id:{codigo:'SUPER_ADMIN',activo:true}}}))throw denied();
+   const cargo=await t.cargo.findUniqueOrThrow({where:{codigo:'DIRECTOR'}});
+   const unit=await t.unidadOrganizacional.findUniqueOrThrow({where:{codigo:'DIR'}});
+   if(await t.asignacionCargo.count({where:{cargo_id:cargo.id,revocado_en:null,OR:[{hasta:null},{hasta:{gt:new Date()}}]}}))throw new ConflictException('Dirección ya designada; sucesión requiere procedimiento separado');
+   const u=await this.protectedTarget(t,p,id);
+   if(u.estado!=='ACTIVO'||age(u.rel_persona_id.fecha_nacimiento)<18)throw denied();
+   const row=await t.asignacionCargo.create({data:{persona_id:u.persona_id,cargo_id:cargo.id,unidad_id:unit.id,asignado_por_id:p.user.id,motivo:reason}});
+   await t.politicaSeguridadUsuario.upsert({where:{usuario_id:id},create:{usuario_id:id,mfa_requerido:true,motivo:'Cargo Dirección',modificado_por_id:p.user.id},update:{mfa_requerido:true,motivo:'Cargo Dirección',modificado_por_id:p.user.id}});
+   await t.sesionUsuario.updateMany({where:{usuario_id:id,revocado_en:null},data:{revocado_en:new Date()}});
+   await t.auditoria.create({data:{actor_id:p.user.id,accion:'members.director.bootstrap',recurso:'members',recurso_id:row.id,resultado:'OK',metadatos:{motivo:reason}}});return row;
+  },{timeout:15000});
+ }
+ async grantCredentialReviewer(p:Principal,id:string,reason:string){return this.write(p,'admission.approve','members.credentials.grant',async t=>{
+  const u=await this.protectedTarget(t,p,id);if(u.estado!=='ACTIVO'||age(u.rel_persona_id.fecha_nacimiento)<18)throw denied();
+  const permission=await t.permiso.findUniqueOrThrow({where:{codigo:'credentials.verify'}});
+  if(await t.usuarioPermiso.findFirst({where:{usuario_id:id,permiso_id:permission.id,...active()}}))throw new ConflictException('Permiso vigente');
+  return t.usuarioPermiso.create({data:{usuario_id:id,permiso_id:permission.id,alcance:'GLOBAL',autorizado_por_id:p.user.id,motivo:reason}});
+ });}
+ async revokeCredentialReviewer(p:Principal,id:string,reason:string){return this.write(p,'admission.approve','members.credentials.revoke',async t=>{
+  const row=await t.usuarioPermiso.findUnique({where:{id},include:{rel_permiso_id:true}});if(!row||row.rel_permiso_id.codigo!=='credentials.verify'||row.revocado_en||row.desde>new Date())throw missing();
+  await t.usuarioPermiso.update({where:{id},data:{revocado_en:new Date()}});
+  await t.auditoria.create({data:{actor_id:p.user.id,accion:'members.credentials.reason',recurso:'members',recurso_id:id,resultado:'OK',metadatos:{motivo:reason}}});return {ok:true};
+ });}
  async units(p:Principal){await this.rbac.require(p,'profile.self',{ownerId:p.user.id});return (await this.db.getClient()).unidadOrganizacional.findMany({orderBy:{codigo:'asc'}});}
  async createUnit(p:Principal,d:UnitDto){return this.write(p,'units.manage','members.unit.create',async t=>{
   const parent=await t.unidadOrganizacional.findUnique({where:{id:d.padre_id}});if(!parent?.activo)throw missing();
@@ -104,7 +133,7 @@ export class MembersService {
   return t.unidadOrganizacional.update({where:{id},data:d});
  });}
  async catalog(p:Principal,kind:'cargo'|'carrera'|'especialidad'){await this.rbac.require(p,'profile.self',{ownerId:p.user.id});const db=await this.db.getClient();if(kind==='cargo')return db.cargo.findMany({orderBy:{nombre:'asc'}});if(kind==='carrera')return db.carrera.findMany({orderBy:{nombre:'asc'}});return db.especialidad.findMany({orderBy:{nombre:'asc'}});}
- async createCatalog(p:Principal,kind:'cargo'|'carrera'|'especialidad',d:CatalogDto){return this.write(p,'units.manage','members.catalog.create',t=>kind==='cargo'?t.cargo.create({data:d}):kind==='carrera'?t.carrera.create({data:d}):t.especialidad.create({data:d}));}
+ async createCatalog(p:Principal,kind:'cargo'|'carrera'|'especialidad',d:CatalogDto){return this.write(p,'units.manage','members.catalog.create',async t=>{if(kind==='cargo')return t.cargo.create({data:d});if(kind==='carrera')return t.carrera.create({data:d});return t.especialidad.create({data:d});});}
  async editCatalog(p:Principal,kind:'cargo'|'carrera'|'especialidad',id:string,d:CatalogEditDto){return this.write(p,'units.manage','members.catalog.edit',async t=>{
   if(kind==='cargo'){const c=await t.cargo.findUnique({where:{id}});if(!c)throw missing();if(c.protegido||['DIRECTOR','ENCARGADO_AREA','SUPERVISOR_PROFESIONAL'].includes(c.codigo))throw denied();return t.cargo.update({where:{id},data:d});}
   if(kind==='carrera')return t.carrera.update({where:{id},data:d});return t.especialidad.update({where:{id},data:d});
@@ -181,6 +210,20 @@ export class MembersService {
   const at=new Date();await t.accesoInstitucional.update({where:{id},data:{revocado_en:at}});
   await t.usuarioRol.updateMany({where:{usuario_id:row.usuario_id,institucion_id:row.institucion_id,revocado_en:null,rel_rol_id:{codigo:'INSTITUTION_REP'}},data:{revocado_en:at}});
   await t.auditoria.create({data:{actor_id:p.user.id,accion:'members.representative.reason',recurso:'members',recurso_id:id,resultado:'OK',metadatos:{motivo:reason}}});return {ok:true};
+ });}
+ async pendingReviews(p:Principal,kind:'family'|'credentials'){
+  await this.rbac.require(p,kind==='family'?'admission.approve':'credentials.verify');const db=await this.db.getClient();
+  if(kind==='credentials')return db.acreditacionProfesional.findMany({where:{estado:'PENDIENTE'},orderBy:{creado_en:'asc'},take:100});
+  return {relaciones:await db.relacionTutor.findMany({where:{estado:'PENDIENTE',revocado_en:null},take:100}),avales:await db.autorizacionParental.findMany({where:{estado:'PENDIENTE',revocado_en:null},take:100})};
+ }
+ async revokeFamily(p:Principal,id:string,kind:'tutor'|'aval',reason:string){return this.write(p,'admission.approve','members.family.revoke',async t=>{
+  const at=new Date();
+  if(kind==='tutor'){
+   const row=await t.relacionTutor.findUnique({where:{id}});if(!row||row.revocado_en||row.desde>at)throw missing();
+   await t.relacionTutor.update({where:{id},data:{estado:'REVOCADO',revocado_en:at}});
+   await t.autorizacionParental.updateMany({where:{relacion_tutor_id:id,revocado_en:null,desde:{lte:at}},data:{estado:'REVOCADO',revocado_en:at}});
+  }else{const row=await t.autorizacionParental.findUnique({where:{id}});if(!row||row.revocado_en||row.desde>at)throw missing();await t.autorizacionParental.update({where:{id},data:{estado:'REVOCADO',revocado_en:at}});}
+  await t.auditoria.create({data:{actor_id:p.user.id,accion:'members.family.reason',recurso:'members',recurso_id:id,resultado:'OK',metadatos:{motivo:reason}}});return {ok:true};
  });}
  async formation(p:Principal,d:FormationDto){return this.write(p,'profile.self','members.formation',async t=>{
   if(!await t.carrera.findFirst({where:{id:d.carrera_id,activo:true}}))throw missing();
