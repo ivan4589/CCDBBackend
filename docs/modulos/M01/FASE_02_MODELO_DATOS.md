@@ -61,3 +61,17 @@ El catálogo educativo es ilustrativo, pendiente de validar nombres con CCDB. No
 
 ## Verificaciones adicionales de integridad
 La migración rechaza concesiones públicas de roles internos, representantes sin alcance institucional, encargados sin alcance de área y permisos individuales con alcance incompatible. Las pruebas SQL comprueban también duplicidad de correo, contraseña en claro, autoacreditación y una acreditación ficticia verificada por otra persona. Las restricciones no sustituyen la autorización por actor, la habilitación profesional ni la auditoría de fase 3–5. Se requiere una transacción de servicio para registrar cambios y su auditoría; el usuario de base de datos debe quedar restringido en producción.
+
+## Recuperación del intento fallido P3018 / 42601
+Se corrigieron los delimitadores de las dos funciones PL/pgSQL añadidas al final de la migración inicial. Esta corrección del archivo existente se limita a desarrollo inicial donde aún no se aplicó correctamente. Si la migración ya figura como aplicada con éxito, detener y revisar el historial/checksum; no modificarlo manualmente.
+
+Tras actualizar a la rama de corrección, verificar primero las tablas (docker exec ccdb-postgres psql -U ccdb_admin -d ccdb_dev -c "\dt") y pnpm db:status. Verificar el registro con SELECT migration_name, started_at, finished_at, rolled_back_at FROM _prisma_migrations. Si solo existe _prisma_migrations, la migración figura fallida (finished_at y rolled_back_at nulos) y no hay objetos de negocio ni tipos o funciones de la migración, ejecutar:
+
+```powershell
+pnpm exec prisma migrate resolve --rolled-back 20261218000100_m01_schema --config prisma7.config.ts
+pnpm db:migrate
+pnpm db:generate
+pnpm db:status
+```
+
+La migración original usa BEGIN/COMMIT. No usar reset, db push, DROP ni borrar volúmenes. Si hay objetos parciales o una migración aplicada, detener y revisar antes de resolver. La ejecución PostgreSQL queda pendiente de prueba local.

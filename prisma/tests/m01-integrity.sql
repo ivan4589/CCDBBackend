@@ -75,5 +75,5 @@ BEGIN
     RAISE EXCEPTION 'Destructive deletion accepted';
   EXCEPTION WHEN foreign_key_violation THEN NULL; END;
   RAISE NOTICE 'M01 integrity tests passed';
-END $$;
+END; $$;
 ROLLBACK;

@@ -588,7 +588,7 @@ BEGIN
     ) SELECT 1 FROM ancestors WHERE id=NEW.id
   ) THEN RAISE EXCEPTION 'Ciclo organizacional' USING ERRCODE='23514'; END IF;
   RETURN NEW;
-END $$;
+END; $$;
 CREATE TRIGGER ccdb_unit_cycle BEFORE INSERT OR UPDATE OF padre_id ON unidad_organizacional FOR EACH ROW EXECUTE FUNCTION ccdb_guard_unit_cycle();
 -- Account age uses a date comparison (not a stale CHECK using current_date).
 CREATE FUNCTION ccdb_guard_account_age() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -599,7 +599,7 @@ BEGIN
     RAISE EXCEPTION 'Cuenta propia requiere fecha de nacimiento y edad >= 13' USING ERRCODE='23514';
   END IF;
   RETURN NEW;
-END $$;
+END; $$;
 CREATE TRIGGER ccdb_account_age BEFORE INSERT OR UPDATE OF persona_id ON usuario FOR EACH ROW EXECUTE FUNCTION ccdb_guard_account_age();
 CREATE FUNCTION ccdb_guard_person_age() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -608,7 +608,7 @@ BEGIN
     RAISE EXCEPTION 'Fecha incompatible con cuenta propia' USING ERRCODE='23514';
   END IF;
   RETURN NEW;
-END $$;
+END; $$;
 CREATE TRIGGER ccdb_person_age BEFORE UPDATE OF fecha_nacimiento ON persona FOR EACH ROW EXECUTE FUNCTION ccdb_guard_person_age();
 -- Do not self-verify professional credentials; require a titled formation and safe document.
 CREATE FUNCTION ccdb_guard_accreditation() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -621,10 +621,10 @@ BEGIN
       AND d.mime='application/pdf'
   ) THEN RAISE EXCEPTION 'Acreditacion no verificable' USING ERRCODE='23514'; END IF;
   RETURN NEW;
-END $$;
+END; $$;
 CREATE TRIGGER ccdb_accreditation BEFORE INSERT OR UPDATE ON acreditacion_profesional FOR EACH ROW EXECUTE FUNCTION ccdb_guard_accreditation();
 -- A public registration may never introduce an internal role.
-CREATE FUNCTION ccdb_guard_role_grant() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE FUNCTION ccdb_guard_role_grant() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE role_code TEXT;
 BEGIN
   SELECT codigo INTO role_code FROM rol WHERE id=NEW.rol_id;
@@ -639,14 +639,14 @@ BEGIN
     RAISE EXCEPTION 'Encargado requiere area' USING ERRCODE='23514';
   END IF;
   RETURN NEW;
-END $;
+END; $$;
 CREATE TRIGGER ccdb_role_grant BEFORE INSERT OR UPDATE ON usuario_rol FOR EACH ROW EXECUTE FUNCTION ccdb_guard_role_grant();
-CREATE FUNCTION ccdb_guard_individual_permission() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE FUNCTION ccdb_guard_individual_permission() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM permiso p WHERE p.id=NEW.permiso_id AND p.alcance=NEW.alcance) THEN
     RAISE EXCEPTION 'Alcance de permiso incompatible' USING ERRCODE='23514';
   END IF;
   RETURN NEW;
-END $;
+END; $$;
 CREATE TRIGGER ccdb_individual_permission BEFORE INSERT OR UPDATE ON usuario_permiso FOR EACH ROW EXECUTE FUNCTION ccdb_guard_individual_permission();
 COMMIT;
