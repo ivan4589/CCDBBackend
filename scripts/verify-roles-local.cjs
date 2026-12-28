@@ -4,7 +4,13 @@ const { DatabaseService } = require(
   '../dist/infrastructure/database.service.js'
 );
 
+const { validateLocalEnvironment } = require('../dist/config/local-environment.js');
+
 async function main() {
+  validateLocalEnvironment(process.env);
+  if (process.env.NODE_ENV !== 'development') {
+    throw new Error('Solo permitido en desarrollo local');
+  }
   const database = new DatabaseService();
 
   try {
@@ -20,7 +26,8 @@ async function main() {
     const users = await db.usuario.findMany({
       where: {
         correo: {
-          startsWith: 'roles.ccdb.'
+          startsWith: 'roles.ccdb.',
+          endsWith: '@example.invalid'
         }
       },
       select: {
@@ -38,4 +45,7 @@ async function main() {
   }
 }
 
-main().catch(console.error);
+main().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
