@@ -106,7 +106,10 @@ async function main() {
     }
 
     const actor = superAdmin.usuario_id;
-    const password = 'CCDB-Prueba-2026!';
+    const password = process.env.CCDB_TEST_PASSWORD;
+    if (!password || password.length < 16) {
+      throw new Error('Define CCDB_TEST_PASSWORD con al menos 16 caracteres');
+    }
 
     const hash = await argon.hash(password, {
       type: argon.argon2id,
@@ -308,7 +311,7 @@ async function main() {
         });
       });
 
-      console.log('CREADO:', correo, '|', password);
+      console.log('CREADO:', correo);
     }
 
     console.log('Proceso terminado.');
