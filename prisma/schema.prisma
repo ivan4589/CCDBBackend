@@ -74,6 +74,9 @@ enum OrigenConcesion {
 }
 
 model Persona {
+  back_m02participacion_persona_id M02Participacion[] @relation("M02Participacion_persona_id")
+  back_m02participacion_responsable_id M02Participacion[] @relation("M02Participacion_responsable_id")
+  back_m02supervision_supervisor_id M02Supervision[] @relation("M02Supervision_supervisor_id")
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   nombres String @db.VarChar(120)
   apellidos String @db.VarChar(120)
@@ -105,6 +108,12 @@ model Persona {
 }
 
 model Usuario {
+  back_m02programa_creado_por_id M02Programa[] @relation("M02Programa_creado_por_id")
+  back_m02participacion_creado_por_id M02Participacion[] @relation("M02Participacion_creado_por_id")
+  back_m02trabajotitulacion_creado_por_id M02TrabajoTitulacion[] @relation("M02TrabajoTitulacion_creado_por_id")
+  back_m02solicitud_solicitante_id M02Solicitud[] @relation("M02Solicitud_solicitante_id")
+  back_m02solicitud_decision_por_id M02Solicitud[] @relation("M02Solicitud_decision_por_id")
+  back_m02evento_actor_id M02Evento[] @relation("M02Evento_actor_id")
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   persona_id String @db.Uuid
   correo String @db.VarChar(254)
@@ -192,6 +201,9 @@ model RolPermiso {
 }
 
 model UnidadOrganizacional {
+  back_m02programa_unidad_id M02Programa[] @relation("M02Programa_unidad_id")
+  back_m02participacion_unidad_id M02Participacion[] @relation("M02Participacion_unidad_id")
+  back_m02participacion_modalidad_id M02Participacion[] @relation("M02Participacion_modalidad_id")
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   codigo String @db.VarChar(60)
   nombre String @db.VarChar(180)
@@ -217,6 +229,8 @@ model UnidadOrganizacional {
 }
 
 model Institucion {
+  back_m02asignacionexterna_institucion_id M02AsignacionExterna[] @relation("M02AsignacionExterna_institucion_id")
+  back_m02trabajotitulacion_institucion_id M02TrabajoTitulacion[] @relation("M02TrabajoTitulacion_institucion_id")
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   nombre String @db.VarChar(200)
   tipo String @db.VarChar(80)
@@ -321,6 +335,7 @@ model AsignacionCargo {
 }
 
 model Adscripcion {
+  back_m02participacion_adscripcion_id M02Participacion[] @relation("M02Participacion_adscripcion_id")
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   persona_id String @db.Uuid
   unidad_id String @db.Uuid
@@ -356,6 +371,7 @@ model ResponsableUnidad {
 }
 
 model Documento {
+  back_m02asignacionexterna_documento_id M02AsignacionExterna[] @relation("M02AsignacionExterna_documento_id")
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   propietario_id String @db.Uuid
   cargado_por_id String? @db.Uuid
@@ -695,3 +711,174 @@ model Auditoria {
   @@map("auditoria")
 }
 
+
+
+model M02Programa {
+  back_m02asignacionprograma_programa_id M02AsignacionPrograma[] @relation("M02AsignacionPrograma_programa_id")
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  unidad_id String @db.Uuid
+  rel_unidad_id UnidadOrganizacional @relation("M02Programa_unidad_id", fields: [unidad_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  creado_por_id String @db.Uuid
+  rel_creado_por_id Usuario @relation("M02Programa_creado_por_id", fields: [creado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  nombre String
+  descripcion String?
+  estado String @default("BORRADOR")
+  publicado Boolean @default(false)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  @@index([unidad_id])
+  @@index([creado_por_id])
+  @@map("m02_programa")
+}
+
+model M02Participacion {
+  back_m02asignacionprograma_participacion_id M02AsignacionPrograma[] @relation("M02AsignacionPrograma_participacion_id")
+  back_m02supervision_participacion_id M02Supervision[] @relation("M02Supervision_participacion_id")
+  back_m02integrante_participacion_id M02Integrante[] @relation("M02Integrante_participacion_id")
+  back_m02solicitud_participacion_id M02Solicitud[] @relation("M02Solicitud_participacion_id")
+  back_m02evento_participacion_id M02Evento[] @relation("M02Evento_participacion_id")
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  persona_id String @db.Uuid
+  rel_persona_id Persona @relation("M02Participacion_persona_id", fields: [persona_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  unidad_id String @db.Uuid
+  rel_unidad_id UnidadOrganizacional @relation("M02Participacion_unidad_id", fields: [unidad_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  modalidad_id String @db.Uuid
+  rel_modalidad_id UnidadOrganizacional @relation("M02Participacion_modalidad_id", fields: [modalidad_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  responsable_id String @db.Uuid
+  rel_responsable_id Persona @relation("M02Participacion_responsable_id", fields: [responsable_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  desde DateTime @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  horas_requeridas Int?
+  estado String @default("PENDIENTE")
+  motivo String
+  creado_por_id String @db.Uuid
+  rel_creado_por_id Usuario @relation("M02Participacion_creado_por_id", fields: [creado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  adscripcion_id String? @db.Uuid
+  rel_adscripcion_id Adscripcion? @relation("M02Participacion_adscripcion_id", fields: [adscripcion_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  @@index([persona_id])
+  @@index([unidad_id])
+  @@index([modalidad_id])
+  @@index([responsable_id])
+  @@index([creado_por_id])
+  @@index([adscripcion_id])
+  @@map("m02_participacion")
+}
+
+model M02AsignacionPrograma {
+  back_m02asignacionexterna_asignacion_id M02AsignacionExterna[] @relation("M02AsignacionExterna_asignacion_id")
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  participacion_id String @db.Uuid
+  rel_participacion_id M02Participacion @relation("M02AsignacionPrograma_participacion_id", fields: [participacion_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  programa_id String @db.Uuid
+  rel_programa_id M02Programa @relation("M02AsignacionPrograma_programa_id", fields: [programa_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  funcion String
+  desde DateTime @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  @@index([participacion_id])
+  @@index([programa_id])
+  @@map("m02_asignacion_programa")
+}
+
+model M02AsignacionExterna {
+  back_m02supervision_asignacion_externa_id M02Supervision[] @relation("M02Supervision_asignacion_externa_id")
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  asignacion_id String @db.Uuid
+  rel_asignacion_id M02AsignacionPrograma @relation("M02AsignacionExterna_asignacion_id", fields: [asignacion_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  institucion_id String @db.Uuid
+  rel_institucion_id Institucion @relation("M02AsignacionExterna_institucion_id", fields: [institucion_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  documento_id String @db.Uuid
+  rel_documento_id Documento @relation("M02AsignacionExterna_documento_id", fields: [documento_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  desde DateTime @db.Timestamptz(3)
+  hasta DateTime @db.Timestamptz(3)
+  revocado_en DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  @@index([asignacion_id])
+  @@index([institucion_id])
+  @@index([documento_id])
+  @@map("m02_asignacion_externa")
+}
+
+model M02Supervision {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  participacion_id String @db.Uuid
+  rel_participacion_id M02Participacion @relation("M02Supervision_participacion_id", fields: [participacion_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  supervisor_id String @db.Uuid
+  rel_supervisor_id Persona @relation("M02Supervision_supervisor_id", fields: [supervisor_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  asignacion_externa_id String? @db.Uuid
+  rel_asignacion_externa_id M02AsignacionExterna? @relation("M02Supervision_asignacion_externa_id", fields: [asignacion_externa_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tipo String
+  desde DateTime @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  estado String @default("PENDIENTE")
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  @@index([participacion_id])
+  @@index([supervisor_id])
+  @@index([asignacion_externa_id])
+  @@map("m02_supervision")
+}
+
+model M02TrabajoTitulacion {
+  back_m02integrante_trabajo_id M02Integrante[] @relation("M02Integrante_trabajo_id")
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  titulo String
+  tipo String
+  institucion_id String @db.Uuid
+  rel_institucion_id Institucion @relation("M02TrabajoTitulacion_institucion_id", fields: [institucion_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  creado_por_id String @db.Uuid
+  rel_creado_por_id Usuario @relation("M02TrabajoTitulacion_creado_por_id", fields: [creado_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  @@index([institucion_id])
+  @@index([creado_por_id])
+  @@map("m02_trabajo_titulacion")
+}
+
+model M02Integrante {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  trabajo_id String @db.Uuid
+  rel_trabajo_id M02TrabajoTitulacion @relation("M02Integrante_trabajo_id", fields: [trabajo_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  participacion_id String @db.Uuid
+  rel_participacion_id M02Participacion @relation("M02Integrante_participacion_id", fields: [participacion_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  desde DateTime @db.Timestamptz(3)
+  hasta DateTime? @db.Timestamptz(3)
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  @@index([trabajo_id])
+  @@index([participacion_id])
+  @@map("m02_integrante")
+}
+
+model M02Solicitud {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  participacion_id String? @db.Uuid
+  rel_participacion_id M02Participacion? @relation("M02Solicitud_participacion_id", fields: [participacion_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  solicitante_id String @db.Uuid
+  rel_solicitante_id Usuario @relation("M02Solicitud_solicitante_id", fields: [solicitante_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tipo String
+  motivo String
+  estado String @default("BORRADOR")
+  decision_por_id String? @db.Uuid
+  rel_decision_por_id Usuario? @relation("M02Solicitud_decision_por_id", fields: [decision_por_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  decision_en DateTime? @db.Timestamptz(3)
+  observacion String?
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  @@index([participacion_id])
+  @@index([solicitante_id])
+  @@index([decision_por_id])
+  @@map("m02_solicitud")
+}
+
+model M02Evento {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  participacion_id String? @db.Uuid
+  rel_participacion_id M02Participacion? @relation("M02Evento_participacion_id", fields: [participacion_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  actor_id String @db.Uuid
+  rel_actor_id Usuario @relation("M02Evento_actor_id", fields: [actor_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tipo String
+  recurso_id String @db.Uuid
+  datos Json
+  creado_en DateTime @default(now()) @db.Timestamptz(3)
+  @@index([participacion_id])
+  @@index([actor_id])
+  @@map("m02_evento")
+}
