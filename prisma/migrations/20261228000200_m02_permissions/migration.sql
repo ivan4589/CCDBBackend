@@ -1,0 +1,10 @@
+INSERT INTO permiso(codigo,recurso,accion,alcance,requiere_direccion,sensible) VALUES ('m02.program.read.global','m02','read','GLOBAL',false,false) ON CONFLICT(codigo) DO NOTHING;
+INSERT INTO rol_permiso(rol_id,permiso_id) SELECT r.id,p.id FROM rol r CROSS JOIN permiso p WHERE r.codigo IN ('ADMIN','SUPER_ADMIN') AND p.codigo='m02.program.read.global' ON CONFLICT(rol_id,permiso_id) DO NOTHING;
+INSERT INTO permiso(codigo,recurso,accion,alcance,requiere_direccion,sensible) VALUES ('m02.program.read.area','m02','read','AREA',false,false) ON CONFLICT(codigo) DO NOTHING;
+INSERT INTO rol_permiso(rol_id,permiso_id) SELECT r.id,p.id FROM rol r CROSS JOIN permiso p WHERE r.codigo IN ('AREA_MANAGER') AND p.codigo='m02.program.read.area' ON CONFLICT(rol_id,permiso_id) DO NOTHING;
+INSERT INTO permiso(codigo,recurso,accion,alcance,requiere_direccion,sensible) VALUES ('m02.program.write.global','m02','write','GLOBAL',false,false) ON CONFLICT(codigo) DO NOTHING;
+INSERT INTO rol_permiso(rol_id,permiso_id) SELECT r.id,p.id FROM rol r CROSS JOIN permiso p WHERE r.codigo IN ('ADMIN') AND p.codigo='m02.program.write.global' ON CONFLICT(rol_id,permiso_id) DO NOTHING;
+INSERT INTO permiso(codigo,recurso,accion,alcance,requiere_direccion,sensible) VALUES ('m02.program.write.area','m02','write','AREA',false,false) ON CONFLICT(codigo) DO NOTHING;
+INSERT INTO rol_permiso(rol_id,permiso_id) SELECT r.id,p.id FROM rol r CROSS JOIN permiso p WHERE r.codigo IN ('AREA_MANAGER') AND p.codigo='m02.program.write.area' ON CONFLICT(rol_id,permiso_id) DO NOTHING;
+INSERT INTO permiso(codigo,recurso,accion,alcance,requiere_direccion,sensible) VALUES ('m02.participation.write.global','m02','write','GLOBAL',false,false) ON CONFLICT(codigo) DO NOTHING;
+INSERT INTO rol_permiso(rol_id,permiso_id) SELECT r.id,p.id FROM rol r CROSS JOIN permiso p WHERE r.codigo IN ('ADMIN') AND p.codigo='m02.participation.write.global' ON CONFLICT(rol_id,permiso_id) DO NOTHING;
